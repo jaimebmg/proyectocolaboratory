@@ -44,12 +44,17 @@ private const val AUTO_ABRIR = true
 class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListener {
     private var estado by mutableStateOf(Estado.REPOSO)
     private var detalle by mutableStateOf("")
+    private var errorDirecto = ""
 
     override fun onMessageReceived(event: MessageEvent) {
         if (event.path != "/result") return
         val msg = String(event.data)
         if (msg == "ok") { estado = Estado.ABIERTO; detalle = "vía móvil" }
-        else { estado = Estado.ERROR; detalle = msg.removePrefix("error:").trim() }
+        else {
+            estado = Estado.ERROR
+            detalle = "móvil: " + msg.removePrefix("error:").trim() +
+                if (errorDirecto.isNotEmpty()) " | directo: $errorDirecto" else ""
+        }
         vibrar(if (estado == Estado.ABIERTO) 150 else 400)
     }
 
@@ -64,10 +69,13 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
         lifecycleScope.launch {
             estado = Estado.ESPERANDO
             detalle = ""
+            errorDirecto = ""
             if (DirectLock.hasLockData(this@MainActivity)) {
                 val err = DirectLock.unlock(this@MainActivity)
                 if (err == null) { estado = Estado.ABIERTO; detalle = "directo"; vibrar(150); return@launch }
                 Log.d("TTLockWatch", "Directo falló ($err); probando vía móvil")
+                errorDirecto = err
+                delay(2_000)   // dar tiempo a que termine cualquier orden pendiente con la cerradura
             }
             try {
                 val nodes = Wearable.getNodeClient(this@MainActivity).connectedNodes.await()
