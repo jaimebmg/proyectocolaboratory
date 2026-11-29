@@ -20,6 +20,7 @@ object DirectLock {
     private val mutex = Mutex()   // una sola orden a la vez hacia la cerradura
     private const val PREFS = "lock"
     const val TIMEOUT = "tiempo agotado"
+    private const val OK = ""   // éxito (distinto de null, que significa "se acabó el tiempo")
     private const val TAG = "TTLockWatch"
 
     fun save(ctx: Context, lockData: String) =
@@ -45,11 +46,11 @@ object DirectLock {
             mutex.withLock {
               val t0 = SystemClock.elapsedRealtime()
               withTimeoutOrNull(12_000) {
-                suspendCancellableCoroutine<String?> { cont ->
+                suspendCancellableCoroutine<String> { cont ->
                     TTLockClient.getDefault().controlLock(ControlAction.UNLOCK, data, object : ControlLockCallback {
                         override fun onControlLockSuccess(result: ControlLockResult) {
                             Log.d(TAG, "Directo: confirmación OK a los ${SystemClock.elapsedRealtime() - t0} ms (activa=${cont.isActive})")
-                            if (cont.isActive) cont.resume(null)
+                            if (cont.isActive) cont.resume(OK)
                         }
                         override fun onFail(error: LockError) {
                             Log.d(TAG, "Directo: onFail ${error.description} a los ${SystemClock.elapsedRealtime() - t0} ms")
@@ -58,7 +59,7 @@ object DirectLock {
                     })
                 }
             } ?: TIMEOUT.also { Log.d(TAG, "Directo: sin confirmación tras 12 s; reiniciando SDK"); reset() }
-            }
+            }.let { if (it == OK) null else it }
         } catch (e: Throwable) {
             "excepción: ${e.javaClass.simpleName} ${e.message}"
         }
