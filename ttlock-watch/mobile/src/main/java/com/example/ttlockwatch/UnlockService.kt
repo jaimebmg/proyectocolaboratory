@@ -35,7 +35,10 @@ class UnlockService : WearableListenerService() {
         }
 
         if (puedeEsperar) {
-            latch.await(15, TimeUnit.SECONDS)
+            if (!latch.await(15, TimeUnit.SECONDS)) {
+                Log.d("TTLockWatch", "Sin confirmación de la cerradura; reiniciando el SDK")
+                TtlockController.reset()
+            }
             responder(node, payload)
         }
     }

@@ -11,6 +11,12 @@ import com.ttlock.bl.sdk.entity.LockError
 object TtlockController {
     private var ready = false
 
+    /** Libera el SDK si una orden se quedó colgada (si no, responde "only one command at a time"). */
+    fun reset() {
+        try { TTLockClient.getDefault().stopBTService() } catch (_: Throwable) {}
+        ready = false
+    }
+
     fun unlock(ctx: Context, report: (String) -> Unit) {
         val prefs = ctx.getSharedPreferences("lock", Context.MODE_PRIVATE)
         val lockData = prefs.getString("lockData", "").orEmpty()

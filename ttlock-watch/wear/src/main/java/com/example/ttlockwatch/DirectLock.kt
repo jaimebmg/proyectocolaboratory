@@ -28,6 +28,12 @@ object DirectLock {
     private fun lockData(ctx: Context) =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lockData", "").orEmpty()
 
+    /** Libera el SDK tras una orden colgada, para que la siguiente no choque. */
+    private fun reset() {
+        try { TTLockClient.getDefault().stopBTService() } catch (_: Throwable) {}
+        ready = false
+    }
+
     fun hasLockData(ctx: Context) = lockData(ctx).isNotEmpty()
 
     /** Devuelve null si abrió, o un texto con el motivo del fallo. */
@@ -51,7 +57,7 @@ object DirectLock {
                         }
                     })
                 }
-            } ?: TIMEOUT.also { Log.d(TAG, "Directo: sin confirmación tras 12 s") }
+            } ?: TIMEOUT.also { Log.d(TAG, "Directo: sin confirmación tras 12 s; reiniciando SDK"); reset() }
             }
         } catch (e: Throwable) {
             "excepción: ${e.javaClass.simpleName} ${e.message}"
