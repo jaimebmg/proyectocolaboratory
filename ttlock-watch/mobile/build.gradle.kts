@@ -12,6 +12,6 @@ android {
 dependencies {
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    // SDK de TTLock: descarga el AAR en open.ttlock.com y colócalo en mobile/libs/
-    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar", "*.jar"))))
+    // SDK oficial de TTLock (según ttlock/Android_SDK_Demo)
+    implementation("com.ttlock:ttlock:3.5.7")
 }
