@@ -8,7 +8,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import android.content.Intent
 import androidx.compose.runtime.*
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,6 +35,9 @@ enum class Estado(val titulo: String, val color: Long) {
     ERROR("Error", 0xFFC62828),
 }
 
+/** true: al lanzar la app (botón físico, esfera) abre directamente, sin tocar la pantalla. */
+private const val AUTO_ABRIR = true
+
 class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListener {
     private var estado by mutableStateOf(Estado.REPOSO)
     private var detalle by mutableStateOf("")
@@ -50,13 +55,34 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
         v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
+    /** Envía la orden al móvil. Solo actúa si el botón está en reposo. */
+    private fun abrir() {
+        if (estado != Estado.REPOSO) return
+        lifecycleScope.launch {
+            try {
+                val nodes = Wearable.getNodeClient(this@MainActivity).connectedNodes.await()
+                if (nodes.isEmpty()) { estado = Estado.ERROR; detalle = "Sin móvil"; return@launch }
+                estado = Estado.ESPERANDO
+                nodes.forEach {
+                    Wearable.getMessageClient(this@MainActivity).sendMessage(it.id, "/unlock", ByteArray(0)).await()
+                }
+            } catch (e: Exception) { estado = Estado.ERROR; detalle = "Fallo envío" }
+        }
+    }
+
+    // Si la app ya estaba abierta y se vuelve a lanzar (botón físico / esfera), abrir de nuevo.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (AUTO_ABRIR) abrir()
+    }
+
     override fun onResume() { super.onResume(); Wearable.getMessageClient(this).addListener(this) }
     override fun onPause() { super.onPause(); Wearable.getMessageClient(this).removeListener(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && AUTO_ABRIR) abrir()   // lanzar la app = abrir la puerta
         setContent {
-            val scope = rememberCoroutineScope()
 
             // Si el móvil no responde en 12 s, mostrar error.
             LaunchedEffect(estado) {
@@ -68,19 +94,7 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
             }
 
             Button(
-                onClick = {
-                    if (estado != Estado.REPOSO) return@Button
-                    scope.launch {
-                        try {
-                            val nodes = Wearable.getNodeClient(this@MainActivity).connectedNodes.await()
-                            if (nodes.isEmpty()) { estado = Estado.ERROR; detalle = "Sin móvil"; return@launch }
-                            estado = Estado.ESPERANDO
-                            nodes.forEach {
-                                Wearable.getMessageClient(this@MainActivity).sendMessage(it.id, "/unlock", ByteArray(0)).await()
-                            }
-                        } catch (e: Exception) { estado = Estado.ERROR; detalle = "Fallo envío" }
-                    }
-                },
+                onClick = { abrir() },
                 modifier = Modifier.fillMaxSize().padding(6.dp),
                 colors = ButtonDefaults.buttonColors(backgroundColor = Color(estado.color), contentColor = Color.White),
             ) {
