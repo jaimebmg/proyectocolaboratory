@@ -1,6 +1,8 @@
 package com.example.ttlockwatch
 
 import android.content.Context
+import android.util.Log
+import android.os.SystemClock
 import com.ttlock.bl.sdk.api.TTLockClient
 import com.ttlock.bl.sdk.callback.ControlLockCallback
 import com.ttlock.bl.sdk.constant.ControlAction
@@ -17,6 +19,8 @@ object DirectLock {
     private var ready = false
     private val mutex = Mutex()   // una sola orden a la vez hacia la cerradura
     private const val PREFS = "lock"
+    const val TIMEOUT = "tiempo agotado"
+    private const val TAG = "TTLockWatch"
 
     fun save(ctx: Context, lockData: String) =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("lockData", lockData).apply()
@@ -32,14 +36,23 @@ object DirectLock {
         if (data.isEmpty()) return "sin lockData en el reloj"
         return try {
             if (!ready) { TTLockClient.getDefault().prepareBTService(ctx.applicationContext); ready = true }
-            mutex.withLock { withTimeoutOrNull(10_000) {
+            mutex.withLock {
+              val t0 = SystemClock.elapsedRealtime()
+              withTimeoutOrNull(12_000) {
                 suspendCancellableCoroutine<String?> { cont ->
                     TTLockClient.getDefault().controlLock(ControlAction.UNLOCK, data, object : ControlLockCallback {
-                        override fun onControlLockSuccess(result: ControlLockResult) { if (cont.isActive) cont.resume(null) }
-                        override fun onFail(error: LockError) { if (cont.isActive) cont.resume(error.description) }
+                        override fun onControlLockSuccess(result: ControlLockResult) {
+                            Log.d(TAG, "Directo: confirmación OK a los ${SystemClock.elapsedRealtime() - t0} ms (activa=${cont.isActive})")
+                            if (cont.isActive) cont.resume(null)
+                        }
+                        override fun onFail(error: LockError) {
+                            Log.d(TAG, "Directo: onFail ${error.description} a los ${SystemClock.elapsedRealtime() - t0} ms")
+                            if (cont.isActive) cont.resume(error.description)
+                        }
                     })
                 }
-            } ?: "tiempo agotado" }
+            } ?: TIMEOUT.also { Log.d(TAG, "Directo: sin confirmación tras 12 s") }
+            }
         } catch (e: Throwable) {
             "excepción: ${e.javaClass.simpleName} ${e.message}"
         }

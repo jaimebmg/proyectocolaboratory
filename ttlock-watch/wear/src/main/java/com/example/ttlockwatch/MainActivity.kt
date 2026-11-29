@@ -35,6 +35,7 @@ enum class Estado(val titulo: String, val color: Long) {
     REPOSO("Abrir", 0xFF1E88E5),
     ESPERANDO("Abriendo…", 0xFFF9A825),
     ABIERTO("¡Abierto!", 0xFF2E7D32),
+    SIN_CONFIRMAR("¿Abrió?", 0xFF6A1B9A),
     ERROR("Error", 0xFFC62828),
 }
 
@@ -73,6 +74,10 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
             if (DirectLock.hasLockData(this@MainActivity)) {
                 val err = DirectLock.unlock(this@MainActivity)
                 if (err == null) { estado = Estado.ABIERTO; detalle = "directo"; vibrar(150); return@launch }
+                if (err == DirectLock.TIMEOUT) {
+                    // La orden se envió pero la cerradura no confirmó: no reintentar (evita órdenes duplicadas).
+                    estado = Estado.SIN_CONFIRMAR; detalle = "sin confirmación"; vibrar(250); return@launch
+                }
                 Log.d("TTLockWatch", "Directo falló ($err); probando vía móvil")
                 errorDirecto = err
                 delay(2_000)   // dar tiempo a que termine cualquier orden pendiente con la cerradura
@@ -127,7 +132,7 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
             LaunchedEffect(estado) {
                 when (estado) {
                     Estado.ESPERANDO -> { delay(25_000); if (estado == Estado.ESPERANDO) { estado = Estado.ERROR; detalle = "Sin respuesta" } }
-                    Estado.ABIERTO, Estado.ERROR -> { delay(3_000); estado = Estado.REPOSO; detalle = "" }
+                    Estado.ABIERTO, Estado.ERROR, Estado.SIN_CONFIRMAR -> { delay(3_000); estado = Estado.REPOSO; detalle = "" }
                     else -> {}
                 }
             }
