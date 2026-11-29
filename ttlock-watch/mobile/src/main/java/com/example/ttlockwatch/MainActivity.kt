@@ -4,6 +4,8 @@ import android.Manifest
 import android.os.Bundle
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.gms.wearable.PutDataMapRequest
+import com.google.android.gms.wearable.Wearable
 
 /** Pantalla simple para guardar lockData y MAC de la cerradura. */
 class MainActivity : AppCompatActivity() {
@@ -26,7 +28,13 @@ class MainActivity : AppCompatActivity() {
         save.setOnClickListener {
             prefs.edit().putString("mac", mac.text.toString().trim())
                 .putString("lockData", data.text.toString().trim()).apply()
-            Toast.makeText(this, "Guardado", Toast.LENGTH_SHORT).show()
+            // Enviar también el lockData al reloj (para abrir directo desde el reloj)
+            val req = PutDataMapRequest.create("/lock").apply {
+                dataMap.putString("lockData", data.text.toString().trim())
+                dataMap.putLong("ts", System.currentTimeMillis())   // fuerza el cambio aunque el texto sea igual
+            }.asPutDataRequest().setUrgent()
+            Wearable.getDataClient(this).putDataItem(req)
+            Toast.makeText(this, "Guardado (y enviado al reloj)", Toast.LENGTH_SHORT).show()
         }
         test.setOnClickListener { TtlockController.unlock(this) { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() } }
         val col = LinearLayout(this).apply {

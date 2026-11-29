@@ -8,7 +8,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.util.Log
 import androidx.compose.runtime.*
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.ui.Alignment
@@ -45,7 +48,7 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
     override fun onMessageReceived(event: MessageEvent) {
         if (event.path != "/result") return
         val msg = String(event.data)
-        if (msg == "ok") { estado = Estado.ABIERTO; detalle = "" }
+        if (msg == "ok") { estado = Estado.ABIERTO; detalle = "vía móvil" }
         else { estado = Estado.ERROR; detalle = msg.removePrefix("error:").trim() }
         vibrar(if (estado == Estado.ABIERTO) 150 else 400)
     }
@@ -55,14 +58,20 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
         v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
-    /** Envía la orden al móvil. Solo actúa si el botón está en reposo. */
+    /** Intenta abrir directo desde el reloj; si falla (o no hay lockData), lo pide al móvil. */
     private fun abrir() {
         if (estado != Estado.REPOSO) return
         lifecycleScope.launch {
+            estado = Estado.ESPERANDO
+            detalle = ""
+            if (DirectLock.hasLockData(this@MainActivity)) {
+                val err = DirectLock.unlock(this@MainActivity)
+                if (err == null) { estado = Estado.ABIERTO; detalle = "directo"; vibrar(150); return@launch }
+                Log.d("TTLockWatch", "Directo falló ($err); probando vía móvil")
+            }
             try {
                 val nodes = Wearable.getNodeClient(this@MainActivity).connectedNodes.await()
                 if (nodes.isEmpty()) { estado = Estado.ERROR; detalle = "Sin móvil"; return@launch }
-                estado = Estado.ESPERANDO
                 nodes.forEach {
                     Wearable.getMessageClient(this@MainActivity).sendMessage(it.id, "/unlock", ByteArray(0)).await()
                 }
@@ -76,18 +85,40 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
         if (AUTO_ABRIR) abrir()
     }
 
+    private fun pedirPermisos() {
+        val faltan = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.ACCESS_FINE_LOCATION)
+            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (faltan.isNotEmpty()) requestPermissions(faltan.toTypedArray(), 1)
+    }
+
+    /** Recupera el lockData que el móvil haya enviado antes (por si el reloj no estaba conectado). */
+    private fun sincronizarLockData() {
+        Wearable.getDataClient(this).dataItems.addOnSuccessListener { items ->
+            for (item in items) {
+                if (item.uri.path == "/lock") {
+                    com.google.android.gms.wearable.DataMapItem.fromDataItem(item).dataMap
+                        .getString("lockData")?.takeIf { it.isNotEmpty() }?.let { DirectLock.save(this, it) }
+                }
+            }
+            items.release()
+        }
+    }
+
     override fun onResume() { super.onResume(); Wearable.getMessageClient(this).addListener(this) }
     override fun onPause() { super.onPause(); Wearable.getMessageClient(this).removeListener(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pedirPermisos()
+        sincronizarLockData()
         if (savedInstanceState == null && AUTO_ABRIR) abrir()   // lanzar la app = abrir la puerta
         setContent {
 
             // Si el móvil no responde en 12 s, mostrar error.
             LaunchedEffect(estado) {
                 when (estado) {
-                    Estado.ESPERANDO -> { delay(12_000); if (estado == Estado.ESPERANDO) { estado = Estado.ERROR; detalle = "Sin respuesta" } }
+                    Estado.ESPERANDO -> { delay(25_000); if (estado == Estado.ESPERANDO) { estado = Estado.ERROR; detalle = "Sin respuesta" } }
                     Estado.ABIERTO, Estado.ERROR -> { delay(3_000); estado = Estado.REPOSO; detalle = "" }
                     else -> {}
                 }
