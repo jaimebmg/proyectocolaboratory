@@ -1,6 +1,7 @@
 package app.irremote.universal.domain
 
 import app.irremote.core.ir.CarrierFrequencies
+import app.irremote.core.ir.IrPatterns
 import app.irremote.core.ir.IrSignal
 import app.irremote.core.ir.ToggleTracker
 import app.irremote.core.model.ButtonAction
@@ -47,7 +48,7 @@ class IrSender(private val transmitter: IrTransmitter) {
         if (!transmitter.hasEmitter) return SendResult.NoEmitter
         val freq = CarrierFrequencies.choose(signal.frequencyHz, transmitter.carrierRanges)
         return mutex.withLock {
-            val r = transmitter.transmit(freq, pattern)
+            val r = transmitter.transmit(freq, IrPatterns.forTransmit(pattern))
             if (r.isSuccess) SendResult.Ok else SendResult.Failed(r.exceptionOrNull()?.message ?: "error")
         }
     }
@@ -79,9 +80,20 @@ class IrSender(private val transmitter: IrTransmitter) {
         val first = send(signal, signal.tapPattern())
         onResult(first)
         if (first !is SendResult.Ok || !button.repeatable) return
+        val holdStart = lastStart
+        // Hold-start delay: a tap shorter than this sends exactly one frame (no NEC repeat code,
+        // so no extra volume/channel step). After it, the full frame is re-sent once and then
+        // the protocol's repeat code follows every interval.
+        val startWait = RepeatTiming.delayUntilNext(holdStart, nowMs(), RepeatTiming.HOLD_START_DELAY_MS)
+        if (startWait > 0) delay(startWait)
+        currentCoroutineContext().ensureActive()
+        lastStart = nowMs()
+        if (send(signal, signal.frame) !is SendResult.Ok) return
         val repeat = signal.repeatPattern()
         while (true) {
             currentCoroutineContext().ensureActive()
+            // Safety cap: never emit forever if the release event was lost.
+            if (nowMs() - holdStart > RepeatTiming.HOLD_MAX_MS) return
             val wait = RepeatTiming.delayUntilNext(lastStart, nowMs(), intervalMs)
             if (wait > 0) delay(wait)
             currentCoroutineContext().ensureActive()

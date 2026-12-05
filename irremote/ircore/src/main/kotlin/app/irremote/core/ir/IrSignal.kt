@@ -97,6 +97,14 @@ object IrPatterns {
         }
     }
 
+    /**
+     * Pattern as handed to ConsumerIrManager.transmit: alternating on/off, starting with ON and
+     * ending with ON (odd length). The trailing silence that [IrSignal] frames carry (needed
+     * only to concatenate frames) is dropped; inter-frame timing is the caller's job.
+     */
+    fun forTransmit(pattern: IntArray): IntArray =
+        if (pattern.size > 1 && pattern.size % 2 == 0) pattern.copyOf(pattern.size - 1) else pattern.copyOf()
+
     fun formatRaw(pattern: IntArray): String = pattern.joinToString(" ")
 }
 

@@ -174,12 +174,9 @@ object BrandDatabase {
         address = 0x40,
         commands = mapOf(
             POWER to 0x12, VOL_UP to 0x1A, VOL_DOWN to 0x1E, MUTE to 0x10,
-            CH_UP to 0x1B, CH_DOWN to 0x1F,
-            NUM_0 to 0x00, NUM_1 to 0x01, NUM_2 to 0x02, NUM_3 to 0x03, NUM_4 to 0x04,
-            NUM_5 to 0x05, NUM_6 to 0x06, NUM_7 to 0x07, NUM_8 to 0x08, NUM_9 to 0x09,
         ),
         confidence = Confidence.MEDIUM,
-        notes = "Toshiba CT-9xxx style remotes (NEC 0x40BF...). Recalled from community tables; use the test.",
+        notes = "Toshiba CT-9xxx style remotes (NEC 0x40; power 0x12 = widely published 02FD48B7). Only power/volume/mute kept; channel and digit codes were removed in verification because they could not be confirmed. Use the test.",
     )
 
     val all: List<BrandEntry> = listOf(

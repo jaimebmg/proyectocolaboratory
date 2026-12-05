@@ -44,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.irremote.core.model.Device
 import app.irremote.core.model.DeviceType
@@ -119,6 +121,8 @@ fun RemoteScreen(
     DisposableEffect(Unit) {
         onDispose { vm.pressEnd() }
     }
+    // A release event can be lost when the app leaves the foreground while a key is held.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { vm.pressEnd() }
 
     if (device == null) {
         LaunchedEffect(Unit) { onBack() }

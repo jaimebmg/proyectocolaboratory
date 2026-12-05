@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -140,7 +141,15 @@ fun RemoteKey(
             .alpha(if (dimmed) 0.35f else 1f)
             .clip(RoundedCornerShape(14.dp))
             .background(if (pressed) containerColor.copy(alpha = 0.55f) else containerColor)
-            .semantics(mergeDescendants = true) { role = Role.Button }
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                // Accessibility services activate the key as a tap (press + release).
+                onClick {
+                    currentPress()
+                    currentRelease()
+                    true
+                }
+            }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {

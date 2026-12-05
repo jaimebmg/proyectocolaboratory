@@ -1,3 +1,13 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+        if (providers.gradleProperty("withApp").orNull == "true" || System.getenv("CI") != null) {
+            google()
+        }
+    }
+}
+
 // IR Remote Universal - multi-module build.
 //
 // ":app" (Android) is included only when -PwithApp=true is passed or when the

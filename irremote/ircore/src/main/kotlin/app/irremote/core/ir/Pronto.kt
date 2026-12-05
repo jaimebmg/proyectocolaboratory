@@ -28,7 +28,7 @@ object Pronto {
         return IntArray(tokens.size) { i ->
             val t = tokens[i]
             if (t.length > 4) throw ProntoException("word '${t}' is longer than 4 hex digits")
-            t.toIntOrNull(16) ?: throw ProntoException("invalid hex word '$t'")
+            t.takeIf { w -> w.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' } }?.toIntOrNull(16) ?: throw ProntoException("invalid hex word '$t'")
         }
     }
 
@@ -50,6 +50,9 @@ object Pronto {
             throw ProntoException("expected $expected words but found ${w.size}")
         }
         if (once + rep == 0) throw ProntoException("Pronto code has no burst pairs")
+        if (once * 2 > IrPatterns.MAX_ENTRIES || rep * 2 > IrPatterns.MAX_ENTRIES) {
+            throw ProntoException("Pronto sequence too long (max ${IrPatterns.MAX_ENTRIES / 2} burst pairs)")
+        }
         val unitUs = w[1] * CLOCK
         fun seq(from: Int, pairs: Int): IntArray =
             IntArray(pairs * 2) { i -> (w[from + i] * unitUs).roundToInt().coerceAtLeast(1) }
