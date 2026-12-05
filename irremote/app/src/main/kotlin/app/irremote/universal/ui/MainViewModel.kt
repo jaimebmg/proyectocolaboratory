@@ -211,8 +211,20 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val text = withContext(Dispatchers.IO) {
                 try {
-                    container.appContext.contentResolver.openInputStream(uri)?.use {
-                        String(it.readBytes(), Charsets.UTF_8)
+                    container.appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        // Cap the size so picking a huge unrelated file cannot exhaust memory.
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(16 * 1024)
+                        var total = 0
+                        var tooBig = false
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > MAX_IMPORT_BYTES) { tooBig = true; break }
+                            out.write(buf, 0, n)
+                        }
+                        if (tooBig) null else String(out.toByteArray(), Charsets.UTF_8)
                     }
                 } catch (e: Exception) {
                     null
@@ -239,6 +251,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     companion object {
         const val MIN_GAP_BETWEEN_SENDS_MS = 150L
+        const val MAX_IMPORT_BYTES = 8 * 1024 * 1024
     }
 }
 

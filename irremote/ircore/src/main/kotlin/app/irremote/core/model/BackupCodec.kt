@@ -24,7 +24,7 @@ object BackupCodec {
 
     fun decode(text: String): AppData {
         try {
-            val root = Json.parse(text).asObject("root")
+            val root = Json.parse(text.removePrefix("\uFEFF")).asObject("root")
             val format = root.strOrNull("format")
             if (format != null && format != FORMAT) throw BackupException("Unknown format '$format'")
             val version = root.int("version", 1)
@@ -32,12 +32,64 @@ object BackupCodec {
             val devices = (root["devices"] ?: emptyList<Any?>()).asList("devices").map { decodeDevice(it) }
             val macros = (root["macros"] ?: emptyList<Any?>()).asList("macros").map { decodeMacro(it) }
             val settings = root["settings"]?.let { decodeSettings(it) } ?: AppSettings()
-            return AppData(devices, macros, settings.sanitized())
+            return sanitizeIds(AppData(devices, macros, settings.sanitized()))
         } catch (e: BackupException) {
             throw e
         } catch (e: Exception) {
             throw BackupException("Invalid backup: ${e.message}", e)
         }
+    }
+
+    // ---- id sanitising ------------------------------------------------------------------
+
+    private val SAFE_ID = Regex("[A-Za-z0-9_.-]{1,64}")
+    private const val RESERVED_ID = "new"
+
+    /**
+     * Ids end up inside navigation routes ("remote/<id>", "editor/<d>/<b>/<k>"), so an imported
+     * id containing '/', '?', '%', spaces, being empty or equal to the reserved word "new" would
+     * break navigation. Unsafe or duplicate ids are rewritten deterministically and macro
+     * references are remapped accordingly.
+     */
+    internal fun sanitizeIds(data: AppData): AppData {
+        fun fix(raw: String, used: MutableSet<String>): String {
+            val base = if (SAFE_ID.matches(raw) && raw != RESERVED_ID) raw
+            else raw.map { if (it.isLetterOrDigit() && it.code < 128 || it == '_' || it == '-' || it == '.') it else '_' }
+                .joinToString("").take(56).ifEmpty { "id" }.let { if (it == RESERVED_ID) "id_new" else it }
+            var candidate = base
+            var n = 2
+            while (!used.add(candidate)) candidate = "${base.take(56)}_${n++}"
+            return candidate
+        }
+
+        val deviceIds = HashSet<String>()
+        val deviceMap = HashMap<String, String>()
+        val buttonMaps = HashMap<String, Map<String, String>>()
+        val devices = data.devices.map { d ->
+            val newId = fix(d.id, deviceIds)
+            deviceMap.putIfAbsent(d.id, newId)
+            val used = HashSet<String>()
+            val bmap = HashMap<String, String>()
+            val buttons = d.buttons.map { b ->
+                val nb = fix(b.id, used)
+                bmap.putIfAbsent(b.id, nb)
+                if (nb == b.id) b else b.copy(id = nb)
+            }
+            buttonMaps.putIfAbsent(d.id, bmap)
+            if (newId == d.id && buttons == d.buttons) d else d.copy(id = newId, buttons = buttons)
+        }
+        val macroIds = HashSet<String>()
+        val macros = data.macros.map { m ->
+            val steps = m.steps.map { s ->
+                if (s is MacroStep.Press) {
+                    val nd = deviceMap[s.deviceId] ?: s.deviceId
+                    val nb = buttonMaps[s.deviceId]?.get(s.buttonId) ?: s.buttonId
+                    MacroStep.Press(nd, nb)
+                } else s
+            }
+            m.copy(id = fix(m.id, macroIds), steps = steps)
+        }
+        return data.copy(devices = devices, macros = macros)
     }
 
     // ---- encoding -----------------------------------------------------------------------

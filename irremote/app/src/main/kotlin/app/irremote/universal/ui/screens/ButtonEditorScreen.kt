@@ -77,7 +77,7 @@ private fun buildAction(
                 val c = NumberParser.parse(command)
                 val e = if (protocol == IrProtocol.PANASONIC && extra.isNotBlank()) NumberParser.parse(extra) else 0
                 if (a == null || c == null || e == null) {
-                    Result.failure(IllegalArgumentException("number"))
+                    Result.failure(IllegalArgumentException("address, command and vendor must be numbers (decimal or 0x hex)"))
                 } else {
                     Result.success(ButtonAction.Protocol(protocol, a, c, e))
                 }
@@ -86,7 +86,7 @@ private fun buildAction(
             else -> {
                 val f = NumberParser.parse(rawFreq)
                 if (f == null) {
-                    Result.failure(IllegalArgumentException("frequency"))
+                    Result.failure(IllegalArgumentException("frequency must be a number (Hz)"))
                 } else {
                     Result.success(ButtonAction.Raw(f, IrPatterns.parseRaw(raw)))
                 }
