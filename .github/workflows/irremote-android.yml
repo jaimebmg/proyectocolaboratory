@@ -92,6 +92,10 @@ jobs:
         continue-on-error: true
         run: ./gradlew :app:lintDebug --stacktrace
 
+      - name: Test and lint summary (readable in the log)
+        if: always()
+        run: python3 scripts/ci-summary.py
+
       - name: Release APK and Android App Bundle
         run: ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
 
