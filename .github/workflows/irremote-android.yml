@@ -1,0 +1,119 @@
+name: IR Remote Android
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'irremote/**'
+      - '.github/workflows/irremote-android.yml'
+  pull_request:
+    paths:
+      - 'irremote/**'
+      - '.github/workflows/irremote-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: irremote-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test, lint and assemble
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: irremote
+    env:
+      # settings.gradle.kts includes the :app module when CI is defined.
+      CI: 'true'
+      HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.KEYSTORE_PASSWORD != '' && secrets.KEY_ALIAS != '' && secrets.KEY_PASSWORD != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        run: sdkmanager --install "platforms;android-35" "build-tools;34.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make the wrapper executable
+        run: chmod +x gradlew
+
+      - name: Prepare release signing (only when KEYSTORE_* secrets exist)
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PASSWORD=$SECRET_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$SECRET_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Unit tests, lint and APKs
+        run: ./gradlew :ircore:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease --stacktrace
+
+      - name: Android App Bundle (release)
+        run: ./gradlew :app:bundleRelease --stacktrace
+
+      - name: Upload debug APK (signed with the debug key)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: irremote-debug-apk
+          path: irremote/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+
+      - name: Upload release APK (signed only when KEYSTORE_* secrets exist)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: irremote-release-apk
+          path: irremote/app/build/outputs/apk/release/*.apk
+          if-no-files-found: warn
+
+      - name: Upload release bundle (AAB)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: irremote-release-aab
+          path: irremote/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: warn
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: irremote-test-reports
+          path: |
+            irremote/ircore/build/reports/tests
+            irremote/ircore/build/test-results
+            irremote/app/build/reports/tests
+            irremote/app/build/test-results
+          if-no-files-found: warn
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: irremote-lint-reports
+          path: irremote/app/build/reports/lint-results-*
+          if-no-files-found: warn

@@ -1,0 +1,122 @@
+# IR Remote Universal - Diseño
+
+Control remoto infrarrojo universal para Android que usa el emisor IR del teléfono
+(`ConsumerIrManager`). Objetivo de producto: replicar la funcionalidad de una app de control
+universal clásica (dispositivos, habitaciones, control por tipo, asistente por marca, botones
+personalizados, actividades/macros, favoritos, respaldo) sin reutilizar nombre, logotipos ni
+assets de ninguna app existente. Nombre: **IR Remote Universal**, `applicationId = app.irremote.universal`.
+Idiomas: español (por defecto, `values/`) e inglés (`values-en/`).
+
+## 1. Arquitectura
+
+```
+irremote/
+  ircore/   Kotlin/JVM puro. TODA la lógica verificable. 0 dependencias Android.
+  app/      Android (Compose + Material3). Solo pegamento: UI, hardware, archivos.
+```
+
+### `:ircore` (verificado por tests JUnit5 en CI y localmente)
+
+| Paquete | Contenido |
+|---|---|
+| `core.ir` | `IrProtocol`, `IrEncoder` (patrones en us), `IrSignal` (frame + repetición), `Pronto` (parser y generador), `CarrierFrequencies`, `NumberParser`, `ToggleTracker`, `IrPatterns` |
+| `core.model` | `Device`, `RemoteButton`, `ButtonAction` (protocolo / Pronto / raw), `Macro` + `MacroStep`, `MacroPlanner`, `AppSettings`, `AppData`, `BackupCodec` (JSON versionado) |
+| `core.codes` | `BrandDatabase`, `BrandEntry`, `CodeProfile` (con `confidence`) |
+| `core.json` | Lector/escritor JSON mínimo sin dependencias |
+
+### `:app` (no compilable en el entorno de diseño, ver riesgos)
+
+MVVM con inyección manual (`AppContainer`, sin Hilt):
+
+```
+MainActivity -> AppRoot (tema, NoIrScreen / carga / NavHost)
+  ui/screens/*           Composables sin lógica de negocio
+  ui/MainViewModel       estado (StateFlow<AppData>), CRUD, macros, backup
+  ui/WizardViewModel     máquina de estados del asistente "agregar dispositivo"
+  domain/IrSender        pulsar / mantener -> IrSignal -> transmitter (Mutex)
+  data/IrTransmitter     ConsumerIrManager (hilo IO, NonCancellable)
+  data/AppRepository     StateFlow<AppData> + JsonFileStore (archivo atómico)
+```
+
+### Flujo de una pulsación
+
+1. `RemoteKey` (pointerInput + `detectTapGestures.onPress`) llama `vm.pressStart(device, button)`.
+2. `IrSender.hold`: construye la `IrSignal` (alterna el bit toggle de RC5/RC6 por dispositivo),
+   elige la portadora con `CarrierFrequencies.choose(freq, rangos del hardware)` y transmite
+   `signal.tapPattern()` (Sony: 3 frames idénticos).
+3. Si el botón es `repeatable`, repite `signal.repeatPattern()` (NEC: código de repetición
+   9000/2250/562; JVC: frame sin cabecera; Samsung/RC5/RC6/Sony: el mismo frame) separando los
+   inicios de frame al menos `repeatIntervalMs` (ajuste). La tarea se cancela en `pressEnd()`.
+4. `ConsumerIrManager.transmit` corre en `Dispatchers.IO` dentro de `NonCancellable`, para que un toque
+   muy corto no pierda el frame ya iniciado.
+
+## 2. Decisiones
+
+- **Módulo JVM puro** para protocolos y datos: es lo único que se puede compilar y probar sin SDK de
+  Android. Los patrones terminan con el silencio necesario para respetar el periodo de frame
+  (NEC 108 ms, Sony 45 ms, RC5 113.792 ms, ...), de modo que concatenar frames es conforme a la especificación.
+- **JSON propio** (sin kotlinx.serialization) para minimizar riesgo de build y plugins.
+  El mismo formato sirve para persistencia y respaldo (versión 1).
+- **Persistencia en un solo archivo JSON** (`filesDir/irremote-data.json`), escritura vía archivo temporal.
+  Si el archivo está corrupto se conserva como `.corrupt` y la app arranca vacía.
+- **Sin Hilt ni Room**: `AppContainer` + `ViewModelProvider.Factory`.
+- **`android:allowBackup="false"`**: los datos solo salen del dispositivo por exportación explícita (SAF).
+- **Lint no bloqueante** (`abortOnError=false`) porque el código Android no pudo lint-earse al escribirse;
+  los reportes se suben como artefacto en CI. Endurecer en cuanto exista una corrida limpia.
+- **`:app` condicional** en `settings.gradle.kts` (`-PwithApp=true` o variable `CI`), ver `BUILD.md`.
+- Íconos: solo `material-icons-core`; el resto de etiquetas son texto (evita dependencia de iconos extendidos).
+- Haptics: `LocalHapticFeedback` (no requiere permiso `VIBRATE`).
+- Sin permiso `INTERNET`. Permiso `TRANSMIT_IR` (normal, se concede al instalar) y
+  `<uses-feature android.hardware.consumerir required="false">` para poder instalar en equipos sin IR y explicarlo en pantalla.
+
+## 3. Alcance
+
+### v1 (este repositorio)
+Detección de emisor IR y pantalla explicativa; dispositivos por habitación; control por tipo
+(TV, decodificador, A/C experimental, audio, DVD, proyector, ventilador, personalizado) con
+D-pad, volumen, canal, mute, menú/home/back, teclado numérico, transporte y botones de colores;
+asistente por marca con prueba interactiva ("¿respondió tu equipo? Sí / No, probar el siguiente");
+editor de botones (protocolo + dirección + comando, Pronto Hex o raw); actividades con esperas
+configurables; favoritos; respaldo/restauración JSON (SAF); ajustes (háptica, intervalo de repetición,
+espera por defecto, tema sistema/claro/oscuro/dinámico).
+
+### Futuro (no incluido)
+Widgets / Quick Settings tile / notificación persistente; control por teclas de volumen; Wear OS;
+búsqueda de códigos por fuerza bruta; importación de LIRC / Flipper `.ir` / Pronto en lote;
+aprendizaje IR (los teléfonos no tienen receptor); dispositivos por Wi-Fi/Bluetooth (Roku, Apple TV,
+Chromecast); voz; A/C con estados completos (requiere codificadores por marca y verificación en hardware);
+mayor base de códigos (Xiaomi Mi Box/Mi TV, Roku, Apple TV, Fire TV, soundbars, proyectores, decodificadores).
+
+## 4. Mapa de funcionalidades de control universal -> esta app
+
+| Funcionalidad habitual | Aquí |
+|---|---|
+| Lista de equipos / habitaciones | `HomeScreen` (agrupado por habitación) |
+| Control por tipo de equipo | `RemoteScreen` (secciones según `DeviceType`) |
+| Agregar equipo por marca + prueba | `WizardScreen` + `WizardViewModel` + `BrandDatabase` |
+| Botones personalizados | `ButtonEditorScreen` (+ modo edición del control) |
+| Actividades / macros | `MacroEditorScreen`, `MacroPlanner`, `MainViewModel.runMacro` |
+| Favoritos | Estrella en equipos y actividades, pestaña Favoritos |
+| Mantener para repetir | `IrSender.hold` con frames de repetición del protocolo |
+| Copia de seguridad | `BackupCodec` + SAF (`CreateDocument` / `OpenDocument`) |
+| Temas | `IrRemoteTheme` |
+| Widgets, Wear, voz, Wi-Fi/BT, aprendizaje IR | Fuera de v1 |
+
+## 5. Riesgos conocidos
+
+1. **Hardware**: el equipo debe tener emisor IR. El Xiaomi 17 Pro Max *debería* tenerlo, pero no se ha
+   verificado; la app lo detecta con `hasIrEmitter()` y muestra una pantalla clara si falta.
+2. **HyperOS / Xiaomi**: algunos fabricantes restringen rangos de portadora o aplican filtros. La app lee
+   `getCarrierFrequencies()` y ajusta la frecuencia al borde del rango más cercano (`CarrierFrequencies.choose`);
+   una desviación grande puede dejar el control sin efecto. El fabricante puede además exigir que la app no
+   esté en segundo plano o forzar su propia capa (apps "Mi Remote" del sistema).
+3. **Tamaño del patrón**: Android no documenta un máximo; algunas HAL rechazan patrones largos. Los frames
+   integrados son cortos (Kaseikyo: 100 entradas; Sharp: 64). Las señales Raw se limitan a 2048 entradas.
+   `transmit` puede lanzar `IllegalArgumentException`/`SecurityException`: se captura y se informa.
+4. **Bloqueo de `transmit`**: en muchos equipos bloquea hasta terminar el patrón; en otros regresa de inmediato.
+   El repetidor mide el tiempo desde el inicio de cada frame (`RepeatTiming`) y no asume ninguno de los dos.
+5. **Código Android sin compilar de extremo a extremo**: ver `agents/01-design.md` para lo que sí se verificó.
+6. **Datos de códigos**: provienen de tablas públicas recordadas por el autor, no medidas en hardware;
+   ver `CODEBASE.md` (política de confianza).
+7. **Repetición NEC al tocar**: un toque que dure más del intervalo de repetición puede enviar un código de
+   repetición y que algunos TV den un paso extra de volumen; el intervalo es ajustable.
