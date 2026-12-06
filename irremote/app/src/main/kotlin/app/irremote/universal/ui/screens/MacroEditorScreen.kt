@@ -46,6 +46,7 @@ import app.irremote.core.model.Device
 import app.irremote.core.model.Ids
 import app.irremote.core.model.Macro
 import app.irremote.core.model.MacroStep
+import app.irremote.core.model.MacroTools
 import app.irremote.universal.R
 import app.irremote.universal.ui.MainViewModel
 
@@ -62,10 +63,19 @@ fun MacroEditorScreen(
     val newId = remember { Ids.newId() }
     val id = existing?.id ?: newId
 
-    var name by remember { mutableStateOf(existing?.name ?: "") }
+    // A draft (template or recording) pre-fills a NEW macro; it is kept until the editor is left or saved.
+    val draft = remember { if (existing == null) vm.macroDraft else null }
+    var name by remember { mutableStateOf(existing?.name ?: draft?.name ?: "") }
     val steps = remember {
-        mutableStateListOf<MacroStep>().apply { if (existing != null) addAll(existing.steps) }
+        mutableStateListOf<MacroStep>().apply {
+            if (existing != null) addAll(existing.steps) else if (draft != null) addAll(draft.steps)
+        }
     }
+    val leave = {
+        vm.clearMacroDraft()
+        onBack()
+    }
+    var repeatIndex by remember { mutableStateOf(-1) }
     var addPressOpen by remember { mutableStateOf(false) }
     var addWaitOpen by remember { mutableStateOf(false) }
     var editWaitIndex by remember { mutableStateOf(-1) }
@@ -78,7 +88,7 @@ fun MacroEditorScreen(
             TopAppBar(
                 title = { Text(stringResource(if (existing == null) R.string.macro_new else R.string.macro_edit)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = leave) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
@@ -119,11 +129,14 @@ fun MacroEditorScreen(
                                 .weight(1f)
                                 .clickable(enabled = step is MacroStep.Wait) { editWaitIndex = index },
                         )
+                        TextButton(onClick = { repeatIndex = index }) { Text("×N") }
                         TextButton(onClick = {
-                            if (index > 0) steps.add(index - 1, steps.removeAt(index))
+                            val moved = MacroTools.move(steps.toList(), index, -1)
+                            steps.clear(); steps.addAll(moved)
                         }, enabled = index > 0) { Text("▲") }
                         TextButton(onClick = {
-                            if (index < steps.size - 1) steps.add(index + 1, steps.removeAt(index))
+                            val moved = MacroTools.move(steps.toList(), index, 1)
+                            steps.clear(); steps.addAll(moved)
                         }, enabled = index < steps.size - 1) { Text("▼") }
                         IconButton(onClick = { steps.removeAt(index) }) {
                             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
@@ -152,13 +165,21 @@ fun MacroEditorScreen(
                 Button(
                     onClick = {
                         vm.upsertMacro(Macro(id, name.trim(), steps.toList(), existing?.favorite ?: false))
-                        onBack()
+                        leave()
                     },
                     enabled = canSave,
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.save)) }
             }
             if (existing != null) {
+                val copyName = stringResource(R.string.macro_copy_suffix, existing.name)
+                TextButton(
+                    onClick = {
+                        vm.upsertMacro(MacroTools.duplicate(existing, Ids.newId(), copyName))
+                        leave()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.macro_duplicate)) }
                 TextButton(onClick = { deleteOpen = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                 }
@@ -205,6 +226,36 @@ fun MacroEditorScreen(
         }
     }
 
+    if (repeatIndex >= 0 && repeatIndex < steps.size) {
+        val idx = repeatIndex
+        var text by remember { mutableStateOf("2") }
+        val times = text.trim().toIntOrNull()
+        val valid = times != null && times >= 1 && times <= MacroTools.MAX_REPEAT
+        AlertDialog(
+            onDismissRequest = { repeatIndex = -1 },
+            title = { Text(stringResource(R.string.macro_repeat_title)) },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.macro_repeat_times)) },
+                    isError = !valid,
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = valid, onClick = {
+                    if (times != null) {
+                        val out = MacroTools.repeat(steps.toList(), idx, times, data.settings.defaultMacroDelayMs)
+                        steps.clear(); steps.addAll(out)
+                    }
+                    repeatIndex = -1
+                }) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = { TextButton(onClick = { repeatIndex = -1 }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
     if (deleteOpen && existing != null) {
         AlertDialog(
             onDismissRequest = { deleteOpen = false },
@@ -214,7 +265,7 @@ fun MacroEditorScreen(
                 TextButton(onClick = {
                     deleteOpen = false
                     vm.deleteMacro(existing.id)
-                    onBack()
+                    leave()
                 }) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = {

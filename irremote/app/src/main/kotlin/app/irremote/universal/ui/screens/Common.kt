@@ -70,6 +70,19 @@ fun keyLabelRes(key: StdKey): Int? = when (key) {
     StdKey.GREEN -> R.string.key_green
     StdKey.YELLOW -> R.string.key_yellow
     StdKey.BLUE -> R.string.key_blue
+    StdKey.NETFLIX -> R.string.key_netflix
+    StdKey.PRIME_VIDEO -> R.string.key_prime_video
+    StdKey.YOUTUBE -> R.string.key_youtube
+    StdKey.DISNEY_PLUS -> R.string.key_disney_plus
+    StdKey.SETTINGS -> R.string.key_settings
+    StdKey.Q_MENU -> R.string.key_q_menu
+    StdKey.APPS -> R.string.key_apps
+    StdKey.CH_LIST -> R.string.key_ch_list
+    StdKey.FAVORITES -> R.string.key_favorites
+    StdKey.SUBTITLE -> R.string.key_subtitle
+    StdKey.TEXT -> R.string.key_text
+    StdKey.ASPECT -> R.string.key_aspect
+    StdKey.SLEEP -> R.string.key_sleep
     StdKey.TEMP_UP -> R.string.key_temp_up
     StdKey.TEMP_DOWN -> R.string.key_temp_down
     StdKey.MODE -> R.string.key_mode

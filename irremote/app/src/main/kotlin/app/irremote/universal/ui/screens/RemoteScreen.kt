@@ -2,6 +2,7 @@
 
 package app.irremote.universal.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -24,6 +26,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.irremote.core.codes.ProfileSync
 import app.irremote.core.model.Device
 import app.irremote.core.model.DeviceType
 import app.irremote.core.model.RemoteButton
@@ -60,6 +64,12 @@ private sealed interface Section {
     class Keys(val keys: List<StdKey>, val dynamic: Boolean = false) : Section
 
     object DPad : Section
+
+    /**
+     * A titled group (Smart TV / apps, extras). Outside edit mode only keys the device has are shown and
+     * the whole group is hidden when it has none; in edit mode every key is shown so it can be assigned.
+     */
+    class Group(val titleRes: Int, val keys: List<StdKey>) : Section
 }
 
 private class KeyCtx(
@@ -89,6 +99,13 @@ private fun sectionsFor(type: DeviceType): List<Section> = when (type) {
         Section.DPad,
         Section.Keys(listOf(StdKey.BACK, StdKey.HOME, StdKey.MENU)),
         Section.Keys(listOf(StdKey.EXIT, StdKey.INFO, StdKey.GUIDE)),
+        Section.Group(
+            R.string.section_smart,
+            listOf(
+                StdKey.NETFLIX, StdKey.PRIME_VIDEO, StdKey.YOUTUBE, StdKey.DISNEY_PLUS,
+                StdKey.SETTINGS, StdKey.Q_MENU, StdKey.APPS,
+            ),
+        ),
         Section.Keys(listOf(StdKey.NUM_1, StdKey.NUM_2, StdKey.NUM_3)),
         Section.Keys(listOf(StdKey.NUM_4, StdKey.NUM_5, StdKey.NUM_6)),
         Section.Keys(listOf(StdKey.NUM_7, StdKey.NUM_8, StdKey.NUM_9)),
@@ -96,6 +113,12 @@ private fun sectionsFor(type: DeviceType): List<Section> = when (type) {
         Section.Keys(listOf(StdKey.REWIND, StdKey.PLAY, StdKey.PAUSE, StdKey.FORWARD)),
         Section.Keys(listOf(StdKey.PREV, StdKey.STOP, StdKey.NEXT, StdKey.RECORD)),
         Section.Keys(listOf(StdKey.RED, StdKey.GREEN, StdKey.YELLOW, StdKey.BLUE)),
+        Section.Group(
+            R.string.section_extras,
+            listOf(
+                StdKey.CH_LIST, StdKey.FAVORITES, StdKey.SUBTITLE, StdKey.TEXT, StdKey.ASPECT, StdKey.SLEEP,
+            ),
+        ),
     )
 }
 
@@ -114,8 +137,11 @@ fun RemoteScreen(
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onOpenEditor: (buttonId: String, keyId: String) -> Unit,
+    onNewMacro: () -> Unit,
 ) {
     val data by vm.data.collectAsStateWithLifecycle()
+    val recording by vm.recordingCount.collectAsStateWithLifecycle()
+    val running by vm.runningMacroId.collectAsStateWithLifecycle()
     val device = data.devices.firstOrNull { it.id == deviceId }
 
     DisposableEffect(Unit) {
@@ -133,6 +159,7 @@ fun RemoteScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var renameOpen by remember { mutableStateOf(false) }
     var deleteOpen by remember { mutableStateOf(false) }
+    var macrosOpen by remember { mutableStateOf(false) }
 
     val ctx = KeyCtx(
         device = device,
@@ -159,6 +186,9 @@ fun RemoteScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { macrosOpen = true }) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.remote_macros))
+                    }
                     IconButton(onClick = { vm.toggleDeviceFavorite(device.id) }) {
                         Icon(
                             Icons.Default.Star,
@@ -194,6 +224,14 @@ fun RemoteScreen(
                             onClick = { menuOpen = false; onOpenEditor("new", "none") },
                         )
                         DropdownMenuItem(
+                            text = { Text(stringResource(R.string.remote_macro_record)) },
+                            onClick = { menuOpen = false; vm.startRecording() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.remote_sync_menu)) },
+                            onClick = { menuOpen = false; vm.syncDeviceWithProfile(device.id) },
+                        )
+                        DropdownMenuItem(
                             text = { Text(stringResource(R.string.delete_device)) },
                             onClick = { menuOpen = false; deleteOpen = true },
                         )
@@ -215,6 +253,48 @@ fun RemoteScreen(
             if (device.type == DeviceType.AC) {
                 InfoCard(stringResource(R.string.ac_experimental), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
             }
+            val recCount = recording
+            if (recCount != null) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = stringResource(R.string.remote_recording_banner, recCount),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Row {
+                            TextButton(onClick = {
+                                if (vm.finishRecording()) onNewMacro()
+                            }) { Text(stringResource(R.string.remote_recording_finish)) }
+                            TextButton(onClick = { vm.cancelRecording() }) {
+                                Text(stringResource(R.string.remote_recording_cancel))
+                            }
+                        }
+                    }
+                }
+            }
+            val missing = ProfileSync.missingKeys(device)
+            if (missing.isNotEmpty() && !editMode) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = stringResource(R.string.remote_sync_banner, missing.size),
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                        TextButton(onClick = { vm.syncDeviceWithProfile(device.id) }) {
+                            Text(stringResource(R.string.remote_sync_action))
+                        }
+                    }
+                }
+            }
+            if (!editMode && device.buttons.any { b -> b.key?.let { k -> ProfileSync.isUnverified(device, k) } == true }) {
+                InfoCard(stringResource(R.string.remote_unverified_hint), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+            }
             if (editMode) {
                 InfoCard(stringResource(R.string.edit_mode_hint), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
             } else if (device.buttons.isEmpty()) {
@@ -225,12 +305,45 @@ fun RemoteScreen(
                 when (section) {
                     is Section.Keys -> KeysRow(section, ctx)
                     is Section.DPad -> DPad(ctx)
+                    is Section.Group -> KeyGroup(section, ctx)
                 }
             }
 
             CustomKeys(ctx, onOpenEditor, vm)
             Spacer(Modifier.padding(bottom = 24.dp))
         }
+    }
+
+    if (macrosOpen) {
+        AlertDialog(
+            onDismissRequest = { macrosOpen = false },
+            title = { Text(stringResource(R.string.remote_macros)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    if (data.macros.isEmpty()) Text(stringResource(R.string.remote_macros_none))
+                    for (m in data.macros) {
+                        ListItem(
+                            headlineContent = { Text(m.name) },
+                            trailingContent = {
+                                Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.run))
+                            },
+                            modifier = Modifier.clickable {
+                                macrosOpen = false
+                                if (running == m.id) vm.cancelMacro() else vm.runMacro(m)
+                            },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    macrosOpen = false
+                    vm.clearMacroDraft()
+                    onNewMacro()
+                }) { Text(stringResource(R.string.macro_create)) }
+            },
+            dismissButton = { TextButton(onClick = { macrosOpen = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 
     if (renameOpen) {
@@ -310,6 +423,22 @@ private fun KeysRow(section: Section.Keys, ctx: KeyCtx) {
 }
 
 @Composable
+private fun KeyGroup(section: Section.Group, ctx: KeyCtx) {
+    val keys = if (ctx.editMode) section.keys else section.keys.filter { ctx.device.buttonForKey(it) != null }
+    if (keys.isEmpty()) return
+    SectionTitle(stringResource(section.titleRes))
+    for (chunk in keys.chunked(3)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (key in chunk) KeyButton(key, ctx, Modifier.weight(1f))
+            repeat(3 - chunk.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
 private fun DPad(ctx: KeyCtx) {
     val keys = listOf(StdKey.UP, StdKey.DOWN, StdKey.LEFT, StdKey.RIGHT, StdKey.OK)
     if (keys.none { ctx.device.buttonForKey(it) != null } && !ctx.editMode) return
@@ -339,8 +468,10 @@ private fun DPad(ctx: KeyCtx) {
 private fun KeyButton(key: StdKey, ctx: KeyCtx, modifier: Modifier) {
     val button = ctx.device.buttonForKey(key)
     val localized = keyLabel(key)
-    val label = arrowFor(key)
+    val baseLabel = arrowFor(key)
         ?: if (button != null && button.label.isNotBlank() && button.label != key.defaultLabel) button.label else localized
+    // Keys the profile flags as not fully confirmed carry a "?" until the user has tested them.
+    val label = if (button != null && ProfileSync.isUnverified(ctx.device, key)) "$baseLabel ?" else baseLabel
     var container = MaterialTheme.colorScheme.secondaryContainer
     var content = MaterialTheme.colorScheme.onSecondaryContainer
     when (key) {

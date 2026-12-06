@@ -24,7 +24,7 @@ proyectores, ventiladores, decodificadores. Se agregan con el editor de botones.
 |---|---|---|---|
 | `samsung_tv_s32_07` | Samsung32, dir 0x07 | HIGH | power, vol, mute, canal, input, menú, info, D-pad/OK, back, exit, home, 0-9 |
 | `samsung_tv_s32_07_discrete` | Samsung32, dir 0x07 | MEDIUM | power off 0x98 / on 0x99 |
-| `lg_tv_nec_04` | NEC, dir 0x04 | HIGH | power 0x08, vol+ 0x02, vol- 0x03, mute 0x09, ch+ 0x00, ch- 0x01, input, menú, home, D-pad/OK, back, exit, 0-9 (0x10-0x19) |
+| `lg_tv_nec_04` | NEC, dir 0x04 | HIGH (con teclas MEDIUM/LOW, ver 2.1) | power 0x08, vol+ 0x02, vol- 0x03, mute 0x09, ch+ 0x00, ch- 0x01, input, menú/ajustes 0x43, home, D-pad/OK, back, exit, 0-9 (0x10-0x19) + teclas ampliadas de 2.1 |
 | `lg_tv_nec_04_discrete` | NEC, dir 0x04 | MEDIUM | on 0xC4 / off 0xC5 |
 | `sony_tv_sirc12_1` | SIRC 12, dir 1 | HIGH | power 21, vol+ 18, vol- 19, mute 20, ch+ 16, ch- 17, input 37, dígitos |
 | `sony_tv_sirc15_1` | SIRC 15, dir 1 | MEDIUM | igual |
@@ -37,6 +37,36 @@ proyectores, ventiladores, decodificadores. Se agregan con el editor de botones.
 
 Los comandos de Sony en `HIGH` son solo los básicos; no se incluyeron teclas de navegación porque no se
 pudieron confirmar.
+
+### 2.1 LG: teclas ampliadas (iteración 2)
+
+Comandos NEC con dirección 0x04 (valor LIRC MSB entre paréntesis; los tests comprueban la equivalencia).
+La confianza por tecla vive en `CodeProfile.mediumKeys` / `lowKeys` (el resto hereda la del perfil).
+
+| Tecla | Comando | Confianza |
+|---|---|---|
+| Info 0xAA (20DF55AA), Guía 0xAB (20DFD52A) | | HIGH |
+| Play 0xB0, Pausa 0xBA, Stop 0xB1, FF 0x8E, Rew 0x8F | | HIGH |
+| Rojo 0x72, Verde 0x71, Amarillo 0x63, Azul 0x61 | | HIGH |
+| Q.Menu 0x45, Aspecto 0x79, Subtítulos 0x39, Teletexto 0x20, Favoritos 0x1E, Lista de canales 0x53, Dormir (sleep) 0x0E | | MEDIUM |
+| Netflix 0x56 | | MEDIUM |
+| Prime Video 0x5C | | LOW |
+
+En la pantalla del control las teclas MEDIUM/LOW llevan una "?" hasta que el usuario las prueba (pulsarlas; si no
+responden, modo edición para cambiar el código, o botón personalizado).
+
+**No incluido (no se pudo respaldar):** YouTube, Disney+ y Apps (los controles IR LG no los traen o el código no se
+recuerda con seguridad; el magic remote usa RF/Bluetooth), 3D, AD, Simplink, Flashback, TV/Radio, teclas de
+pantalla táctil. "Ajustes" comparte el comando 0x43 con `MENU` (no se duplica); `StdKey` ya existen `NETFLIX`,
+`PRIME_VIDEO`, `YOUTUBE`, `DISNEY_PLUS`, `SETTINGS`, `APPS` para que otras marcas o botones editados los usen.
+
+### 2.2 Dispositivos existentes y perfiles
+
+El dispositivo guarda un *snapshot* de sus botones; no referencia el perfil por id. `ProfileSync` (en `:ircore`)
+localiza el perfil por marca + tipo y comprobando que al menos un botón conserve el código del perfil, y
+añade las teclas que faltan sin tocar ni borrar las existentes. En la UI: tarjeta "Añadir teclas nuevas" en el
+control y menú "Actualizar teclas desde el perfil". Un botón que el usuario borró vuelve a aparecer si se ejecuta la
+actualización (acción explícita).
 
 ## 3. Convenciones de dirección / comando
 

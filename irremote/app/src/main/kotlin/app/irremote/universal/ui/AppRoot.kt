@@ -109,6 +109,7 @@ private fun AppNav(vm: MainViewModel, factory: AppViewModelFactory) {
                 snackbar = snackbar,
                 onBack = { back() },
                 onOpenEditor = { buttonId, keyId -> nav.navigate("editor/$deviceId/$buttonId/$keyId") },
+                onNewMacro = { nav.navigate("macro/new") },
             )
         }
         composable(

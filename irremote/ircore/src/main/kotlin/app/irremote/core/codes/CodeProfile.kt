@@ -24,7 +24,21 @@ data class CodeProfile(
     val commands: Map<StdKey, Int>,
     val confidence: Confidence,
     val notes: String = "",
+    /** Keys of [commands] that are less certain than the profile as a whole (still sent, flagged in the UI). */
+    val mediumKeys: Set<StdKey> = emptySet(),
+    /** Keys of [commands] that are only a best guess; the user is told to test them. */
+    val lowKeys: Set<StdKey> = emptySet(),
 ) {
+    /** Confidence of one key: the profile's, lowered by [mediumKeys] / [lowKeys]. */
+    fun keyConfidence(key: StdKey): Confidence {
+        val own = when (key) {
+            in lowKeys -> Confidence.LOW
+            in mediumKeys -> Confidence.MEDIUM
+            else -> Confidence.HIGH
+        }
+        return if (own.ordinal > confidence.ordinal) own else confidence
+    }
+
     /** The key sent by the wizard's interactive test (first of POWER, POWER_OFF, POWER_ON, MUTE). */
     val testKey: StdKey?
         get() = listOf(StdKey.POWER, StdKey.POWER_OFF, StdKey.POWER_ON, StdKey.MUTE).firstOrNull { it in commands }

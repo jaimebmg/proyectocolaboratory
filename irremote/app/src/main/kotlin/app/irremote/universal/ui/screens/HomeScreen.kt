@@ -17,6 +17,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.irremote.core.model.Device
 import app.irremote.core.model.Macro
+import app.irremote.core.model.MacroStep
+import app.irremote.core.model.MacroTools
 import app.irremote.universal.R
 import app.irremote.universal.ui.MainViewModel
 
@@ -62,6 +68,7 @@ fun HomeScreen(
     val data by vm.data.collectAsStateWithLifecycle()
     val running by vm.runningMacroId.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val context = LocalContext.current
 
     Scaffold(
         topBar = {
@@ -76,7 +83,14 @@ fun HomeScreen(
         },
         floatingActionButton = {
             if (tab != 2) {
-                FloatingActionButton(onClick = { if (tab == 0) onAddDevice() else onAddMacro() }) {
+                FloatingActionButton(onClick = {
+                    if (tab == 0) {
+                        onAddDevice()
+                    } else {
+                        vm.clearMacroDraft()
+                        onAddMacro()
+                    }
+                }) {
                     Icon(
                         Icons.Default.Add,
                         contentDescription = stringResource(if (tab == 0) R.string.add_device else R.string.add_macro),
@@ -113,6 +127,19 @@ fun HomeScreen(
                 )
                 1 -> MacrosList(
                     macros = data.macros,
+                    onCreate = {
+                        vm.clearMacroDraft()
+                        onAddMacro()
+                    },
+                    onTemplate = { nameRes, build ->
+                        val steps = build(data.devices, data.settings.defaultMacroDelayMs)
+                        if (steps.isEmpty()) {
+                            vm.showMessage(R.string.msg_template_empty)
+                        } else {
+                            vm.setMacroDraft(context.getString(nameRes), steps)
+                            onAddMacro()
+                        }
+                    },
                     runningId = running,
                     onOpen = onOpenMacro,
                     onRun = vm::runMacro,
@@ -141,6 +168,51 @@ private fun EmptyState(text: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(text = text, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun MacrosEmptyState(
+    explanation: String,
+    onCreate: () -> Unit,
+    onTemplate: (Int, (List<Device>, Int) -> List<MacroStep>) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.macro_empty_title),
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+        )
+        Text(text = explanation, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+        Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.macro_create), modifier = Modifier.padding(vertical = 6.dp))
+        }
+        Text(
+            text = stringResource(R.string.macro_templates),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        OutlinedButton(
+            onClick = { onTemplate(R.string.macro_tpl_on) { d, ms -> MacroTools.powerOnAll(d, ms) } },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.macro_tpl_on)) }
+        OutlinedButton(
+            onClick = { onTemplate(R.string.macro_tpl_off) { d, ms -> MacroTools.powerOffAll(d, ms) } },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.macro_tpl_off)) }
+        OutlinedButton(
+            onClick = { onTemplate(R.string.macro_tpl_watch) { d, _ -> MacroTools.watchTv(d) } },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.macro_tpl_watch)) }
+        Text(
+            text = stringResource(R.string.macro_tpl_hint),
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -239,6 +311,8 @@ private fun MacroRow(
 @Composable
 private fun MacrosList(
     macros: List<Macro>,
+    onCreate: () -> Unit,
+    onTemplate: (Int, (List<Device>, Int) -> List<MacroStep>) -> Unit,
     runningId: String?,
     onOpen: (String) -> Unit,
     onRun: (Macro) -> Unit,
@@ -247,7 +321,7 @@ private fun MacrosList(
     emptyText: String,
 ) {
     if (macros.isEmpty()) {
-        EmptyState(emptyText)
+        MacrosEmptyState(emptyText, onCreate, onTemplate)
         return
     }
     LazyColumn(modifier = Modifier.fillMaxSize()) {

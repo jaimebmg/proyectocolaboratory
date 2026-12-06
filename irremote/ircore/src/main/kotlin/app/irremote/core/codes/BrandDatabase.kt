@@ -63,9 +63,21 @@ object BrandDatabase {
             BACK to 0x28, EXIT to 0x5B,
             NUM_0 to 0x10, NUM_1 to 0x11, NUM_2 to 0x12, NUM_3 to 0x13, NUM_4 to 0x14,
             NUM_5 to 0x15, NUM_6 to 0x16, NUM_7 to 0x17, NUM_8 to 0x18, NUM_9 to 0x19,
+            // Iteration 2: extra keys of LG (webOS era) remotes, address 0x04. LIRC MSB values in comments.
+            INFO to 0xAA, GUIDE to 0xAB,                               // 20DF55AA, 20DFD52A
+            PLAY to 0xB0, PAUSE to 0xBA, STOP to 0xB1,                 // 20DF0DF2, 20DF5DA2, 20DF8D72
+            FORWARD to 0x8E, REWIND to 0x8F,                           // 20DF718E, 20DFF10E
+            RED to 0x72, GREEN to 0x71, YELLOW to 0x63, BLUE to 0x61,  // 20DF4EB1, 20DF8E71, 20DFC639, 20DF8679
+            Q_MENU to 0x45, ASPECT to 0x79, SUBTITLE to 0x39, TEXT to 0x20, // 20DFA25D, 20DF9E61, 20DF9C63, 20DF04FB
+            FAVORITES to 0x1E, CH_LIST to 0x53, SLEEP to 0x0E,         // 20DF7887, 20DFCA35, 20DF708F
+            NETFLIX to 0x56, PRIME_VIDEO to 0x5C,                      // 20DF6A95, 20DF3AC5
         ),
         confidence = Confidence.HIGH,
-        notes = "Equals LIRC 20DF10EF (power), 20DF40BF (vol+). Most LG TVs since ~2008.",
+        // Basic keys, transport, colours, info and guide are widely published (HIGH). The rest was recalled
+        // from community tables only and is flagged so the user tests it (see docs/CODEBASE.md).
+        mediumKeys = setOf(Q_MENU, ASPECT, SUBTITLE, TEXT, FAVORITES, CH_LIST, SLEEP, NETFLIX),
+        lowKeys = setOf(PRIME_VIDEO),
+        notes = "Equals LIRC 20DF10EF (power), 20DF40BF (vol+). Most LG TVs since ~2008. MENU (0x43) is the Settings key on webOS remotes.",
     )
 
     private val lgTvDiscrete = CodeProfile(

@@ -95,7 +95,8 @@ mayor base de códigos (Xiaomi Mi Box/Mi TV, Roku, Apple TV, Fire TV, soundbars,
 | Control por tipo de equipo | `RemoteScreen` (secciones según `DeviceType`) |
 | Agregar equipo por marca + prueba | `WizardScreen` + `WizardViewModel` + `BrandDatabase` |
 | Botones personalizados | `ButtonEditorScreen` (+ modo edición del control) |
-| Actividades / macros | `MacroEditorScreen`, `MacroPlanner`, `MainViewModel.runMacro` |
+| Macros (antes "Actividades") | `MacroEditorScreen`, `MacroPlanner`, `MacroTools` (plantillas, mover/repetir/duplicar), `MacroRecorder`, `MainViewModel.runMacro/startRecording` |
+| Teclas Smart TV / extras y actualización de perfil | `RemoteScreen` (`Section.Group`), `ProfileSync`, `CodeProfile.mediumKeys/lowKeys` |
 | Favoritos | Estrella en equipos y actividades, pestaña Favoritos |
 | Mantener para repetir | `IrSender.hold` con frames de repetición del protocolo |
 | Copia de seguridad | `BackupCodec` + SAF (`CreateDocument` / `OpenDocument`) |
@@ -120,3 +121,13 @@ mayor base de códigos (Xiaomi Mi Box/Mi TV, Roku, Apple TV, Fire TV, soundbars,
    ver `CODEBASE.md` (política de confianza).
 7. **Repetición NEC al tocar**: un toque que dure más del intervalo de repetición puede enviar un código de
    repetición y que algunos TV den un paso extra de volumen; el intervalo es ajustable.
+
+## Iteración 2 (macros y teclas LG)
+
+- La pestaña "Actividades" pasó a "Macros": estado vacío explicativo, botón "Crear macro" y plantillas
+  (encender todo, apagar todo, ver TV) que prellenan el editor mediante `MainViewModel.macroDraft`.
+- El control remoto tiene un icono de macros (ejecutar/crear), "Grabar macro" en el menú y una tarjeta de grabación
+  que registra las pulsaciones con la espera predeterminada entre ellas; al terminar abre el editor.
+- El editor permite reordenar, repetir un paso N veces (x2..x20) y duplicar la macro.
+- Futuro, no implementado: programación horaria (requiere alarmas exactas), atajos dinámicos del launcher
+  (`ShortcutManager`) y widget de inicio para ejecutar una macro con un toque.

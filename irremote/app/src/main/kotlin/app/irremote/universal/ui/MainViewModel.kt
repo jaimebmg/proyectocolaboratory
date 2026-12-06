@@ -9,7 +9,10 @@ import app.irremote.core.model.AppSettings
 import app.irremote.core.model.BackupCodec
 import app.irremote.core.model.ButtonAction
 import app.irremote.core.model.Device
+import app.irremote.core.codes.ProfileSync
 import app.irremote.core.model.Macro
+import app.irremote.core.model.MacroRecorder
+import app.irremote.core.model.MacroStep
 import app.irremote.core.model.MacroPlanner
 import app.irremote.core.model.PlannedStep
 import app.irremote.core.model.RemoteButton
@@ -29,6 +32,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Steps (and optional suggested name) that the macro editor loads when creating a new macro. */
+class MacroDraft(val name: String, val steps: List<MacroStep>)
+
 class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val repository = container.repository
     private val sender = container.sender
@@ -43,6 +49,16 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     private val runningMacro = MutableStateFlow<String?>(null)
     val runningMacroId: StateFlow<String?> = runningMacro.asStateFlow()
+
+    /** Pre-filled content for the next new macro (templates, recorder). Cleared by the editor on save/leave. */
+    var macroDraft: MacroDraft? = null
+        private set
+
+    private var recorder: MacroRecorder? = null
+    private val recordingState = MutableStateFlow<Int?>(null)
+
+    /** Number of presses recorded so far, or null when not recording. */
+    val recordingCount: StateFlow<Int?> = recordingState.asStateFlow()
 
     private var pressJob: Job? = null
     private var macroJob: Job? = null
@@ -68,6 +84,10 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Button pressed down: sends immediately and keeps repeating while held (repeatable keys). */
     fun pressStart(device: Device, button: RemoteButton) {
+        recorder?.let {
+            it.record(device.id, button.id)
+            recordingState.value = it.pressCount
+        }
         pressJob?.cancel()
         val interval = data.value.settings.repeatIntervalMs.toLong()
         pressJob = viewModelScope.launch {
@@ -127,7 +147,54 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         )
     }
 
+    /** Adds to [deviceId] the keys its built-in profile has and the device lacks. */
+    fun syncDeviceWithProfile(deviceId: String) {
+        val device = data.value.devices.firstOrNull { it.id == deviceId } ?: return
+        val updated = ProfileSync.update(device)
+        val added = updated.buttons.size - device.buttons.size
+        if (added > 0) {
+            updateDevice(updated)
+            emit(R.string.msg_sync_done, added.toString())
+        } else {
+            emit(R.string.msg_sync_none)
+        }
+    }
+
+    fun showMessage(res: Int) = emit(res)
+
     // ---- macros ------------------------------------------------------------------------
+
+    fun setMacroDraft(name: String, steps: List<MacroStep>) {
+        macroDraft = MacroDraft(name, steps)
+    }
+
+    fun clearMacroDraft() {
+        macroDraft = null
+    }
+
+    fun startRecording() {
+        recorder = MacroRecorder(data.value.settings.defaultMacroDelayMs)
+        recordingState.value = 0
+        emit(R.string.msg_recording_started)
+    }
+
+    /** Stops recording and stores the result as the macro draft. Returns false when nothing was recorded. */
+    fun finishRecording(): Boolean {
+        val steps = recorder?.steps.orEmpty()
+        recorder = null
+        recordingState.value = null
+        if (steps.isEmpty()) {
+            emit(R.string.msg_recording_empty)
+            return false
+        }
+        macroDraft = MacroDraft("", steps)
+        return true
+    }
+
+    fun cancelRecording() {
+        recorder = null
+        recordingState.value = null
+    }
 
     fun upsertMacro(macro: Macro) = repository.update { d ->
         if (d.macros.any { it.id == macro.id }) {
