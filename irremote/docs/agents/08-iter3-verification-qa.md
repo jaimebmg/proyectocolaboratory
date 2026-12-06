@@ -48,3 +48,7 @@ Rama `claude/zen-goldberg-c2zqpx`, base b924bfb. Revision escéptica de workflow
 3. Exportar copia de seguridad en la app, desinstalar la version actual UNA vez e instalar el APK del release.
 4. Hacer un cambio minimo, push, esperar el nuevo release.
 5. En la app: Ajustes > Actualizaciones > Buscar > Descargar e instalar; permitir «apps desconocidas» si lo pide; confirmar que se actualiza conservando los datos.
+
+## Resultado de CI (commit 59507b9, run 47655675362: success; `release` = skipped, esperado sin secretos)
+Tests: 146 (`:ircore` 143 + `:app` 3), 0 fallos. Lint: 28 avisos (26 Warning, 2 Information), 0 errores; sin avisos de seguridad nuevos
+(solo GradleDependency, PluralsCandidate, TypographyEllipsis, Typos, OldTargetApi, DataExtractionRules, ObsoleteSdkInt, MonochromeLauncherIcon, AutoboxingStateCreation).
