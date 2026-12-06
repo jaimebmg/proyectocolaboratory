@@ -73,10 +73,11 @@ object BrandDatabase {
             NETFLIX to 0x56, PRIME_VIDEO to 0x5C,                      // 20DF6A95, 20DF3AC5
         ),
         confidence = Confidence.HIGH,
-        // Basic keys, transport, colours, info and guide are widely published (HIGH). The rest was recalled
-        // from community tables only and is flagged so the user tests it (see docs/CODEBASE.md).
-        mediumKeys = setOf(Q_MENU, ASPECT, SUBTITLE, TEXT, FAVORITES, CH_LIST, SLEEP, NETFLIX),
-        lowKeys = setOf(PRIME_VIDEO),
+        // HIGH: basic keys, transport, colours and info (cross-checked against IRDB LG/TV 4,-1). MEDIUM: code present in
+        // IRDB (or well known) but the function depends on the model, or Guide (not found in IRDB). LOW: Netflix/Prime
+        // (no independent source found). See docs/agents/06-iter2-verification-qa.md.
+        mediumKeys = setOf(GUIDE, Q_MENU, ASPECT, SUBTITLE, TEXT, FAVORITES, CH_LIST, SLEEP),
+        lowKeys = setOf(NETFLIX, PRIME_VIDEO),
         notes = "Equals LIRC 20DF10EF (power), 20DF40BF (vol+). Most LG TVs since ~2008. MENU (0x43) is the Settings key on webOS remotes.",
     )
 

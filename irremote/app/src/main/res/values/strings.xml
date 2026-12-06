@@ -211,6 +211,8 @@
     <string name="msg_template_empty">No hay dispositivos con tecla de encendido para esta plantilla.</string>
     <string name="macro_duplicate">Duplicar</string>
     <string name="macro_copy_suffix">%1$s (copia)</string>
+    <string name="macro_step_up">Subir paso</string>
+    <string name="macro_step_down">Bajar paso</string>
     <string name="macro_repeat">Repetir</string>
     <string name="macro_repeat_title">Repetir este paso</string>
     <string name="macro_repeat_times">Veces en total (1 a 20)</string>

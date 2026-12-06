@@ -50,7 +50,7 @@ class Iter2Test {
     @Test
     fun lgKeyConfidenceFlags() {
         assertEquals(Confidence.HIGH, lg.keyConfidence(StdKey.PLAY))
-        assertEquals(Confidence.MEDIUM, lg.keyConfidence(StdKey.NETFLIX))
+        assertEquals(Confidence.MEDIUM, lg.keyConfidence(StdKey.GUIDE))
         assertEquals(Confidence.LOW, lg.keyConfidence(StdKey.PRIME_VIDEO))
         assertNull(lg.commands[StdKey.YOUTUBE]) // not confirmed: deliberately omitted
         assertNull(lg.commands[StdKey.DISNEY_PLUS])
@@ -97,7 +97,7 @@ class Iter2Test {
         assertEquals(u.buttons.size, u.buttons.map { it.id }.toSet().size)
         assertTrue(ProfileSync.missingKeys(u).isEmpty())
         assertEquals(u, ProfileSync.update(u))
-        assertEquals(Confidence.MEDIUM, ProfileSync.keyConfidence(u, StdKey.NETFLIX))
+        assertEquals(Confidence.LOW, ProfileSync.keyConfidence(u, StdKey.NETFLIX))
     }
 
     @Test

@@ -45,12 +45,11 @@ La confianza por tecla vive en `CodeProfile.mediumKeys` / `lowKeys` (el resto he
 
 | Tecla | Comando | Confianza |
 |---|---|---|
-| Info 0xAA (20DF55AA), Guía 0xAB (20DFD52A) | | HIGH |
+| Info 0xAA (20DF55AA) | | HIGH |
 | Play 0xB0, Pausa 0xBA, Stop 0xB1, FF 0x8E, Rew 0x8F | | HIGH |
 | Rojo 0x72, Verde 0x71, Amarillo 0x63, Azul 0x61 | | HIGH |
-| Q.Menu 0x45, Aspecto 0x79, Subtítulos 0x39, Teletexto 0x20, Favoritos 0x1E, Lista de canales 0x53, Dormir (sleep) 0x0E | | MEDIUM |
-| Netflix 0x56 | | MEDIUM |
-| Prime Video 0x5C | | LOW |
+| Guía 0xAB (20DFD52A), Q.Menu 0x45, Aspecto 0x79, Subtítulos 0x39, Teletexto 0x20, Favoritos 0x1E, Lista de canales 0x53, Dormir (sleep) 0x0E | | MEDIUM |
+| Netflix 0x56, Prime Video 0x5C | | LOW |
 
 En la pantalla del control las teclas MEDIUM/LOW llevan una "?" hasta que el usuario las prueba (pulsarlas; si no
 responden, modo edición para cambiar el código, o botón personalizado).

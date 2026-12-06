@@ -35,6 +35,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,6 +68,7 @@ fun HomeScreen(
 ) {
     val data by vm.data.collectAsStateWithLifecycle()
     val running by vm.runningMacroId.collectAsStateWithLifecycle()
+    val recording by vm.recordingCount.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
 
@@ -111,6 +113,29 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.padding(12.dp),
                     )
+                }
+            }
+            val recCount = recording
+            if (recCount != null) {
+                // A recording survives leaving the remote screen; make it visible (and stoppable) here too.
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = stringResource(R.string.remote_recording_banner, recCount),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Row {
+                            TextButton(onClick = { if (vm.finishRecording()) onAddMacro() }) {
+                                Text(stringResource(R.string.remote_recording_finish))
+                            }
+                            TextButton(onClick = { vm.cancelRecording() }) {
+                                Text(stringResource(R.string.remote_recording_cancel))
+                            }
+                        }
+                    }
                 }
             }
             TabRow(selectedTabIndex = tab) {

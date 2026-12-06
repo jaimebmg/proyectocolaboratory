@@ -211,6 +211,8 @@
     <string name="msg_template_empty">No device has a power key for this template.</string>
     <string name="macro_duplicate">Duplicate</string>
     <string name="macro_copy_suffix">%1$s (copy)</string>
+    <string name="macro_step_up">Move step up</string>
+    <string name="macro_step_down">Move step down</string>
     <string name="macro_repeat">Repeat</string>
     <string name="macro_repeat_title">Repeat this step</string>
     <string name="macro_repeat_times">Total times (1 to 20)</string>

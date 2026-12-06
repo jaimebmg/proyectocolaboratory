@@ -29,6 +29,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -129,15 +131,29 @@ fun MacroEditorScreen(
                                 .weight(1f)
                                 .clickable(enabled = step is MacroStep.Wait) { editWaitIndex = index },
                         )
-                        TextButton(onClick = { repeatIndex = index }) { Text("×N") }
-                        TextButton(onClick = {
-                            val moved = MacroTools.move(steps.toList(), index, -1)
-                            steps.clear(); steps.addAll(moved)
-                        }, enabled = index > 0) { Text("▲") }
-                        TextButton(onClick = {
-                            val moved = MacroTools.move(steps.toList(), index, 1)
-                            steps.clear(); steps.addAll(moved)
-                        }, enabled = index < steps.size - 1) { Text("▼") }
+                        val repeatDesc = stringResource(R.string.macro_repeat)
+                        TextButton(
+                            onClick = { repeatIndex = index },
+                            modifier = Modifier.semantics { contentDescription = repeatDesc },
+                        ) { Text("×N") }
+                        val upDesc = stringResource(R.string.macro_step_up)
+                        val downDesc = stringResource(R.string.macro_step_down)
+                        TextButton(
+                            onClick = {
+                                val moved = MacroTools.move(steps.toList(), index, -1)
+                                steps.clear(); steps.addAll(moved)
+                            },
+                            enabled = index > 0,
+                            modifier = Modifier.semantics { contentDescription = upDesc },
+                        ) { Text("▲") }
+                        TextButton(
+                            onClick = {
+                                val moved = MacroTools.move(steps.toList(), index, 1)
+                                steps.clear(); steps.addAll(moved)
+                            },
+                            enabled = index < steps.size - 1,
+                            modifier = Modifier.semantics { contentDescription = downDesc },
+                        ) { Text("▼") }
                         IconButton(onClick = { steps.removeAt(index) }) {
                             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
                         }
