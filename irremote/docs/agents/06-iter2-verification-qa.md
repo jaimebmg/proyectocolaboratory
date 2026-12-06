@@ -44,3 +44,6 @@ MEDIUM (la tecla lleva "?"): Q.Menu, Aspecto, Subtítulos, Teletexto, Favoritos,
 LOW (probablemente no respondan en tu modelo): Netflix, Prime Video; si fallan, edita la tecla en modo edición o crea un botón personalizado.
 YouTube, Disney+ y Apps no tienen código: hay que asignarlos a mano.
 Macros: crear desde plantilla "Ver TV" y ejecutarla; grabar una macro, salir al inicio y comprobar la tarjeta de grabación; probar xN y reordenar.
+
+## CI
+Commit ad5fa8a, run 47592529845: verde. Tests 118 (ircore 115, app 3), 0 fallos. Lint: 28 incidencias, 0 errores (26 Warning, 2 Information; ninguna nueva de severidad Error).
