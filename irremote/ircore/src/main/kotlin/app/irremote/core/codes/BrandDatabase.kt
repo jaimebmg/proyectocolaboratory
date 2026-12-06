@@ -75,9 +75,10 @@ object BrandDatabase {
         confidence = Confidence.HIGH,
         // HIGH: basic keys, transport, colours and info (cross-checked against IRDB LG/TV 4,-1). MEDIUM: code present in
         // IRDB (or well known) but the function depends on the model, or Guide (not found in IRDB). LOW: Netflix/Prime
-        // (no independent source found). See docs/agents/06-iter2-verification-qa.md.
-        mediumKeys = setOf(GUIDE, Q_MENU, ASPECT, SUBTITLE, TEXT, FAVORITES, CH_LIST, SLEEP),
-        lowKeys = setOf(NETFLIX, PRIME_VIDEO),
+        // (no independent source found) until a user confirmed on a real LG TV that Netflix, Prime Video, Q.Menu, Aspect and Sleep
+        // respond; those five are now HIGH (see LG_DEVICE_VERIFIED in tests). See docs/agents/06-iter2-verification-qa.md.
+        mediumKeys = setOf(GUIDE, SUBTITLE, TEXT, FAVORITES, CH_LIST),
+        lowKeys = emptySet(),
         notes = "Equals LIRC 20DF10EF (power), 20DF40BF (vol+). Most LG TVs since ~2008. MENU (0x43) is the Settings key on webOS remotes.",
     )
 

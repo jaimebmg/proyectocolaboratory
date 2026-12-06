@@ -44,17 +44,21 @@ class Iter2QaTest {
 
     @Test
     fun noKeyWithoutIndependentSourceIsHigh() {
-        val notInIrdb = listOf(StdKey.GUIDE, StdKey.NETFLIX, StdKey.PRIME_VIDEO)
+        val notInIrdb = listOf(StdKey.GUIDE)
         for (k in notInIrdb) assertTrue(lg.keyConfidence(k).ordinal > Confidence.HIGH.ordinal, k.id)
         // HIGH extended keys must be in the independent table
         val basic = setOf(
             StdKey.POWER, StdKey.VOL_UP, StdKey.VOL_DOWN, StdKey.MUTE, StdKey.CH_UP, StdKey.CH_DOWN, StdKey.INPUT,
             StdKey.MENU, StdKey.HOME, StdKey.UP, StdKey.DOWN, StdKey.LEFT, StdKey.RIGHT, StdKey.OK, StdKey.BACK, StdKey.EXIT,
         ) + StdKey.digits
+        // Confirmed by the owner on a real LG TV (physical test, 2026-12): these respond.
+        val deviceVerified = setOf(StdKey.NETFLIX, StdKey.PRIME_VIDEO, StdKey.Q_MENU, StdKey.ASPECT, StdKey.SLEEP)
         for (k in lg.commands.keys) {
-            if (lg.keyConfidence(k) == Confidence.HIGH) assertTrue(k in basic || k in irdb, "HIGH without source: ${k.id}")
+            if (lg.keyConfidence(k) == Confidence.HIGH) {
+                assertTrue(k in basic || k in irdb || k in deviceVerified, "HIGH without source: ${k.id}")
+            }
         }
-        assertEquals(Confidence.LOW, lg.keyConfidence(StdKey.NETFLIX))
+        for (k in deviceVerified) assertEquals(Confidence.HIGH, lg.keyConfidence(k), k.id)
         assertEquals(Confidence.MEDIUM, lg.keyConfidence(StdKey.GUIDE))
     }
 
