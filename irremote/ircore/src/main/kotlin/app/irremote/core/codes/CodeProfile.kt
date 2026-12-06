@@ -28,6 +28,8 @@ data class CodeProfile(
     val mediumKeys: Set<StdKey> = emptySet(),
     /** Keys of [commands] that are only a best guess; the user is told to test them. */
     val lowKeys: Set<StdKey> = emptySet(),
+    /** Key the wizard's interactive test sends instead of the default choice (e.g. a key confirmed on hardware). */
+    val preferredTestKey: StdKey? = null,
 ) {
     /** Confidence of one key: the profile's, lowered by [mediumKeys] / [lowKeys]. */
     fun keyConfidence(key: StdKey): Confidence {
@@ -41,7 +43,8 @@ data class CodeProfile(
 
     /** The key sent by the wizard's interactive test (first of POWER, POWER_OFF, POWER_ON, MUTE). */
     val testKey: StdKey?
-        get() = listOf(StdKey.POWER, StdKey.POWER_OFF, StdKey.POWER_ON, StdKey.MUTE).firstOrNull { it in commands }
+        get() = preferredTestKey?.takeIf { it in commands }
+            ?: listOf(StdKey.POWER, StdKey.POWER_OFF, StdKey.POWER_ON, StdKey.MUTE).firstOrNull { it in commands }
 
     fun actionFor(key: StdKey): ButtonAction.Protocol? =
         commands[key]?.let { ButtonAction.Protocol(protocol, address, it, extra) }

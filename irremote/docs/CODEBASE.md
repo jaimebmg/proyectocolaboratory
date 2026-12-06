@@ -34,6 +34,7 @@ proyectores, ventiladores, decodificadores. Se agregan con el editor de botones.
 | `philips_tv_rc6_0` | RC-6 modo 0, sistema 0 | MEDIUM | igual |
 | `panasonic_tv_kaseikyo` | Kaseikyo vendor 0x2002, addr 0x0080 | MEDIUM | solo power (0x3D) |
 | `toshiba_tv_nec_40` | NEC, dir 0x40 | MEDIUM | power, vol, mute, canal, 0-9 |
+| `huawei_ec2108v5_nec_b3` | NEC, dir 0xB3 | MEDIUM (ver 2.3) | confirmadas: 0-9, abajo, izq., der., mute (0x88); LOW: power, canal, vol+, OK, info, atrás |
 
 Los comandos de Sony en `HIGH` son solo los básicos; no se incluyeron teclas de navegación porque no se
 pudieron confirmar.
@@ -66,6 +67,15 @@ localiza el perfil por marca + tipo y comprobando que al menos un botón conserv
 añade las teclas que faltan sin tocar ni borrar las existentes. En la UI: tarjeta "Añadir teclas nuevas" en el
 control y menú "Actualizar teclas desde el perfil". Un botón que el usuario borró vuelve a aparecer si se ejecuta la
 actualización (acción explícita).
+
+### 2.3 Huawei EC2108V5 (ETB Colombia)
+
+Probado por el usuario en un decodificador real: la dirección NEC 0xB3 es correcta. **Confirmados en dispositivo**
+(sin marca "?", nivel MEDIUM del perfil): dígitos 0-9, ABAJO, IZQUIERDA, DERECHA y MUTE = comando 0x88
+(`rev8(0x11)`, valor `0xCD3211EE` del gist que allí figuraba como HOME). **No confirmados** (`lowKeys`, "?"): POWER
+(se sabe que no funciona), CH+/CH-, VOL+, OK, INFO, BACK, copiados de un proyecto de otro operador. UP y VOL- siguen
+omitidos (códigos duplicados en la fuente). HOME ya no existe en el perfil. Para completar el resto de teclas usa el
+**Explorador de comandos** (§6). El test del asistente envía MUTE (`preferredTestKey`).
 
 ## 3. Convenciones de dirección / comando
 
@@ -130,3 +140,18 @@ para ambos. `Pronto.toPronto` genera un código de una sola secuencia. Se rechaz
 2. Inclúyelo en `BrandDatabase.all` (el primero de cada marca es el más probable).
 3. Añade un test de punto de control (valor publicado en otra notación). `BrandDatabaseTest` valida que todo
    comando se codifique, que no haya comandos duplicados y que solo los perfiles esperados sean `HIGH`.
+
+## 6. Explorador de comandos (`core/explore`)
+
+Herramienta para descubrir códigos desconocidos barriendo valores de un protocolo y asignándolos a teclas.
+
+- `SweepSpec(protocol, mode, fixed, from, to, intervalMs)`: `COMMANDS` (dirección fija, barre comando) o `ADDRESSES`
+  (comando fijo, barre dirección). Rango válido: 0..min(255, 2^bits-1) con los bits de `IrProtocol`; intervalo 400-3000 ms
+  (defecto 1000). Protocolos ofrecidos: NEC, NEC_EXT, NEC2, SAMSUNG32, SONY12/15/20, RC5, RC5X, RC6, JVC.
+- `SweepState`: posición actual; `next/previous/jumpTo` acotan al rango (no envuelven ni lanzan); `position/total` para "N/256".
+- `CommandExplorer.defaultSpec(device)`: protocolo/dirección más usados por los botones del dispositivo, si no los de su
+  perfil (`ProfileSync.matchingProfile`), si no NEC dirección 0. `keysFor(type)`: teclas estándar según el tipo de equipo.
+- `CommandExplorer.assign(device, AssignTarget, action)`: añade o reemplaza. Tecla estándar existente: se conserva `id`,
+  etiqueta y `repeatable` y solo cambia la acción; si no existe se crea. Botón personalizado: se reemplaza el de igual
+  etiqueta (sin distinguir mayúsculas), si no se crea. Nunca hay dos botones con la misma tecla. El resultado se persiste con
+  el formato de respaldo existente (sin cambios de versión).

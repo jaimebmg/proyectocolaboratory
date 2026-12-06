@@ -257,4 +257,49 @@
         <item>Oficina</item>
         <item>Comedor</item>
     </string-array>
+    <string name="explorer_menu">Explorar comandos</string>
+    <string name="explorer_title">Explorador de comandos</string>
+    <string name="explorer_warning">Atención: el barrido envía comandos a ciegas. Puede apagar o encender el equipo, cambiar de canal o de entrada, o alterar ajustes. Apunta al decodificador o TV y ten el control físico a mano.</string>
+    <string name="explorer_protocol">Protocolo</string>
+    <string name="explorer_mode_commands">Barrer comandos</string>
+    <string name="explorer_mode_addresses">Barrer direcciones</string>
+    <string name="explorer_mode_addresses_hint">Comando fijo y direcciones distintas: para cuando no conoces la dirección del equipo. Tarda más y puede activar otros equipos cercanos que usen el mismo protocolo.</string>
+    <string name="explorer_address">Dirección</string>
+    <string name="explorer_fixed_command">Comando fijo</string>
+    <string name="explorer_from_command">Comando inicial</string>
+    <string name="explorer_to_command">Comando final</string>
+    <string name="explorer_from_address">Dirección inicial</string>
+    <string name="explorer_to_address">Dirección final</string>
+    <string name="explorer_interval">Intervalo entre comandos: %1$d ms</string>
+    <string name="explorer_ranges">Valor máximo del barrido para este protocolo: %1$d (decimal o 0x hexadecimal)</string>
+    <string name="explorer_invalid">Parámetros no válidos: %1$s</string>
+    <string name="explorer_start">Iniciar barrido</string>
+    <string name="explorer_play">Iniciar</string>
+    <string name="explorer_pause">Pausar</string>
+    <string name="explorer_prev">Anterior</string>
+    <string name="explorer_next">Siguiente</string>
+    <string name="explorer_repeat">Repetir este</string>
+    <string name="explorer_jump_label">Saltar a (decimal o 0x hex)</string>
+    <string name="explorer_jump_go">Ir</string>
+    <string name="explorer_reacted">¡Ese reaccionó!</string>
+    <string name="explorer_current_command">Comando actual</string>
+    <string name="explorer_current_address">Dirección actual</string>
+    <string name="explorer_progress">%1$d / %2$d</string>
+    <string name="explorer_progress_desc">Progreso: %1$d de %2$d</string>
+    <string name="explorer_info">Protocolo %1$s · dirección %2$s · comando %3$s</string>
+    <string name="explorer_finished">Barrido terminado. Usa Anterior o Repetir este, o edita los parámetros.</string>
+    <string name="explorer_tip">El valor mostrado es el último enviado. Si el equipo reacciona, pulsa el botón grande de inmediato; si ya pasó al siguiente, usa Anterior y Repetir este.</string>
+    <string name="explorer_edit_params">Editar parámetros</string>
+    <string name="explorer_assign_title">Asignar comando %1$s</string>
+    <string name="explorer_assign_hint">Elige la tecla que debe usar este código. Si ya existe, se reemplaza su código y se conserva su nombre.</string>
+    <string name="explorer_assign_std">Tecla estándar</string>
+    <string name="explorer_assign_custom">Botón personalizado</string>
+    <string name="explorer_custom_name">Nombre del botón</string>
+    <string name="explorer_replaces">reemplaza el código actual</string>
+    <string name="explorer_saved">Botón guardado en el dispositivo.</string>
+    <string name="explorer_replaced">Botón actualizado en el dispositivo.</string>
+    <string name="explorer_assign_failed">No se pudo guardar el botón.</string>
+    <string name="explorer_assigned_title">Asignado en esta sesión</string>
+    <string name="explorer_assigned_none">Todavía no has asignado ningún comando.</string>
+    <string name="explorer_assigned_item">%1$s: dirección %2$s, comando %3$s (%4$s)</string>
 </resources>

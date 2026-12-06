@@ -21,7 +21,7 @@ class HuaweiStbTest {
         StdKey.NUM_8 to 0xCD32D12EL, StdKey.NUM_9 to 0xCD3223DCL, StdKey.NUM_0 to 0xCD32E11EL,
         StdKey.POWER to 0xCD32817EL, StdKey.OK to 0xCD32738CL, StdKey.DOWN to 0xCD324BB4L,
         StdKey.LEFT to 0xCD329966L, StdKey.RIGHT to 0xCD32837CL, StdKey.INFO to 0xCD32C33CL,
-        StdKey.BACK to 0xCD32A35CL, StdKey.HOME to 0xCD3211EEL, StdKey.VOL_UP to 0xCD3201FEL,
+        StdKey.BACK to 0xCD32A35CL, StdKey.MUTE to 0xCD3211EEL, StdKey.VOL_UP to 0xCD3201FEL,
     )
 
     @Test
@@ -40,11 +40,29 @@ class HuaweiStbTest {
         assertEquals(raw.keys, profile.commands.keys)
     }
 
+    /** Confirmed on a real ETB EC2108V5 by the user. */
+    private val confirmed = StdKey.digits.toSet() + setOf(StdKey.DOWN, StdKey.LEFT, StdKey.RIGHT, StdKey.MUTE)
+
     @Test
-    fun ambiguousKeysAreOmittedAndProfileIsLow() {
+    fun confirmedOnDeviceVersusUnconfirmedKeys() {
+        assertEquals(0xB3, profile.address)
+        assertEquals(0x88, profile.commands[StdKey.MUTE])
+        assertNull(profile.commands[StdKey.HOME]) // 0x88 was published as HOME but is MUTE on ETB
+        assertEquals(Confidence.MEDIUM, profile.confidence)
+        for (k in confirmed) {
+            assertTrue(k in profile.commands, k.id)
+            assertEquals(profile.confidence, profile.keyConfidence(k), k.id)
+        }
+        val unconfirmed = profile.commands.keys - confirmed
+        assertEquals(setOf(StdKey.POWER, StdKey.CH_UP, StdKey.CH_DOWN, StdKey.VOL_UP, StdKey.OK, StdKey.INFO, StdKey.BACK), unconfirmed)
+        for (k in unconfirmed) assertEquals(Confidence.LOW, profile.keyConfidence(k), k.id)
+        assertEquals(StdKey.MUTE, profile.testKey) // the wizard test sends a key known to work
+    }
+
+    @Test
+    fun ambiguousKeysAreOmitted() {
         assertNull(profile.commands[StdKey.UP])
         assertNull(profile.commands[StdKey.VOL_DOWN])
-        assertEquals(Confidence.LOW, profile.confidence)
         assertTrue(DeviceType.STB in BrandDatabase.supportedTypes())
     }
 }

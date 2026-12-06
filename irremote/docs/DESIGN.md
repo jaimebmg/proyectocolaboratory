@@ -149,3 +149,23 @@ mayor base de códigos (Xiaomi Mi Box/Mi TV, Roku, Apple TV, Fire TV, soundbars,
 - El editor permite reordenar, repetir un paso N veces (x2..x20) y duplicar la macro.
 - Futuro, no implementado: programación horaria (requiere alarmas exactas), atajos dinámicos del launcher
   (`ShortcutManager`) y widget de inicio para ejecutar una macro con un toque.
+
+## Iteración 4 (Explorador de comandos y perfil Huawei confirmado)
+
+- Perfil `huawei_ec2108v5_nec_b3` ajustado con lo probado en un EC2108V5 real de ETB: dirección 0xB3 correcta;
+  dígitos 0-9, ABAJO, IZQUIERDA y DERECHA funcionan; el comando 0x88 es **MUTE** (se publicaba como HOME y se retiró).
+  El nivel del perfil es MEDIUM (dirección confirmada); `lowKeys` marca como "?" el resto (POWER, CH+/-, VOL+, OK, INFO,
+  BACK). El test del asistente envía MUTE (`CodeProfile.preferredTestKey`), no POWER, que no funciona en ETB.
+- Nueva pantalla **Explorador de comandos** (menú ⋮ del control "Explorar comandos" y botón en el editor de botones):
+  barre comandos (o, opcionalmente, direcciones con comando fijo) de un protocolo para descubrir qué hace cada código y
+  asignarlo a una tecla estándar o a un botón personalizado del dispositivo. No depende de `ProfileSync`: sirve para
+  corregir cualquier tecla (p. ej. Encender) de dispositivos ya creados.
+- Lógica en `:ircore` (`core/explore/CommandExplorer.kt`): `SweepSpec` (validación por `IrProtocol.commandBits/addressBits`,
+  tope 255, intervalo 400-3000 ms), `SweepState` (siguiente/anterior/saltar con clamp, nunca envuelve), `CommandExplorer.assign`
+  (una tecla = un botón; reemplazar conserva id, etiqueta y repetible; personalizados por etiqueta sin distinguir mayúsculas).
+- UI: `ExplorerViewModel` (sobrevive a la rotación) + `ExplorerScreen`. Se pausa en `ON_PAUSE`/salida (nunca transmite en
+  segundo plano), mantiene la pantalla encendida solo mientras barre (`FLAG_KEEP_SCREEN_ON` en un `DisposableEffect`) y
+  reutiliza `IrSender` (mutex: nunca dos transmisiones a la vez). Tras asignar, el barrido avanza al siguiente comando y
+  queda en pausa (el usuario pulsa Iniciar para seguir).
+- Modo "Barrer direcciones": incluido (comando fijo, direcciones 0..255; tope 255 también en NEC extendido de 16 bits).
+- Pendiente: barrido de direcciones de 16 bits completas, protocolos con campo extra (Panasonic), asignar a Pronto/Raw.

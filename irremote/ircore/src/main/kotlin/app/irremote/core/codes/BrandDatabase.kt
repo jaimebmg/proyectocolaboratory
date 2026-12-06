@@ -198,7 +198,10 @@ object BrandDatabase {
     // complementary). To get the usual LSB-first NEC address/command each byte is bit-reversed: 0xCD -> 0xB3.
     // The source reuses 0xCD32738C for OK and UP, and 0xCD32817E for POWER and VOL-, so UP and VOL- are omitted and
     // POWER/OK are kept: if "power" lowers the volume (or "OK" moves up) the two are swapped; edit the button.
-    // Not measured on the ETB remote: ETB may differ from the MTS unit this came from. Use the interactive test.
+    // Tested on a real ETB (Colombia) EC2108V5 by the user: the address 0xB3 is right; digits 0-9, DOWN, LEFT and RIGHT
+    // work, and the command 0x88 (rev8(0x11), published as HOME) is MUTE on the ETB box/TV. Every other key is a
+    // copy from another operator's remote and is flagged LOW per key (POWER in particular does not work there).
+    // The Command Explorer lets the user find the real ETB codes.
     private fun rev8(b: Int): Int = Integer.reverse(b and 0xFF) ushr 24
 
     private val huaweiStb = CodeProfile(
@@ -209,14 +212,18 @@ object BrandDatabase {
         commands = mapOf(
             POWER to rev8(0x81), CH_UP to rev8(0xA1), CH_DOWN to rev8(0x61), VOL_UP to rev8(0x01),
             OK to rev8(0x73), DOWN to rev8(0x4B), LEFT to rev8(0x99), RIGHT to rev8(0x83),
-            INFO to rev8(0xC3), BACK to rev8(0xA3), HOME to rev8(0x11),
+            INFO to rev8(0xC3), BACK to rev8(0xA3), MUTE to rev8(0x11),
             NUM_1 to rev8(0x49), NUM_2 to rev8(0xC9), NUM_3 to rev8(0x33), NUM_4 to rev8(0x71),
             NUM_5 to rev8(0xF1), NUM_6 to rev8(0x13), NUM_7 to rev8(0x51), NUM_8 to rev8(0xD1),
             NUM_9 to rev8(0x23), NUM_0 to rev8(0xE1),
         ),
-        confidence = Confidence.LOW,
-        notes = "From a public IRremoteESP8266 bridge for the same box model (another operator). UP and VOL- missing " +
-            "(duplicate codes in the source). Test every key; ETB may use different codes.",
+        // Profile level MEDIUM = address confirmed on a real device; only the confirmed keys carry that level.
+        confidence = Confidence.MEDIUM,
+        lowKeys = setOf(POWER, CH_UP, CH_DOWN, VOL_UP, OK, INFO, BACK),
+        preferredTestKey = MUTE,
+        notes = "Address 0xB3 and digits 0-9, DOWN, LEFT, RIGHT, MUTE (0x88) confirmed on a real ETB EC2108V5. " +
+            "Rest (POWER, CH+/-, VOL+, OK, INFO, BACK) copied from another operator's bridge (UP and VOL- missing: " +
+            "duplicate codes in the source) and NOT confirmed: POWER is known not to work. Use the Command Explorer.",
     )
 
     val all: List<BrandEntry> = listOf(

@@ -257,4 +257,49 @@
         <item>Office</item>
         <item>Dining room</item>
     </string-array>
+    <string name="explorer_menu">Explore commands</string>
+    <string name="explorer_title">Command explorer</string>
+    <string name="explorer_warning">Warning: the sweep sends commands blindly. It can switch the device on or off, change channel or input, or alter settings. Point at the set-top box or TV and keep the physical remote at hand.</string>
+    <string name="explorer_protocol">Protocol</string>
+    <string name="explorer_mode_commands">Sweep commands</string>
+    <string name="explorer_mode_addresses">Sweep addresses</string>
+    <string name="explorer_mode_addresses_hint">Fixed command, varying address: for when you do not know the device\'s address. It takes longer and may trigger other nearby devices that use the same protocol.</string>
+    <string name="explorer_address">Address</string>
+    <string name="explorer_fixed_command">Fixed command</string>
+    <string name="explorer_from_command">Start command</string>
+    <string name="explorer_to_command">End command</string>
+    <string name="explorer_from_address">Start address</string>
+    <string name="explorer_to_address">End address</string>
+    <string name="explorer_interval">Interval between commands: %1$d ms</string>
+    <string name="explorer_ranges">Maximum sweep value for this protocol: %1$d (decimal or 0x hex)</string>
+    <string name="explorer_invalid">Invalid parameters: %1$s</string>
+    <string name="explorer_start">Start sweep</string>
+    <string name="explorer_play">Start</string>
+    <string name="explorer_pause">Pause</string>
+    <string name="explorer_prev">Previous</string>
+    <string name="explorer_next">Next</string>
+    <string name="explorer_repeat">Repeat this one</string>
+    <string name="explorer_jump_label">Jump to (decimal or 0x hex)</string>
+    <string name="explorer_jump_go">Go</string>
+    <string name="explorer_reacted">That one reacted!</string>
+    <string name="explorer_current_command">Current command</string>
+    <string name="explorer_current_address">Current address</string>
+    <string name="explorer_progress">%1$d / %2$d</string>
+    <string name="explorer_progress_desc">Progress: %1$d of %2$d</string>
+    <string name="explorer_info">Protocol %1$s · address %2$s · command %3$s</string>
+    <string name="explorer_finished">Sweep finished. Use Previous or Repeat this one, or edit the parameters.</string>
+    <string name="explorer_tip">The value shown is the last one sent. If the device reacts, press the big button right away; if it already moved on, use Previous and Repeat this one.</string>
+    <string name="explorer_edit_params">Edit parameters</string>
+    <string name="explorer_assign_title">Assign command %1$s</string>
+    <string name="explorer_assign_hint">Choose the key that should use this code. If it already exists its code is replaced and its name is kept.</string>
+    <string name="explorer_assign_std">Standard key</string>
+    <string name="explorer_assign_custom">Custom button</string>
+    <string name="explorer_custom_name">Button name</string>
+    <string name="explorer_replaces">replaces the current code</string>
+    <string name="explorer_saved">Button saved on the device.</string>
+    <string name="explorer_replaced">Button updated on the device.</string>
+    <string name="explorer_assign_failed">Could not save the button.</string>
+    <string name="explorer_assigned_title">Assigned in this session</string>
+    <string name="explorer_assigned_none">You have not assigned any command yet.</string>
+    <string name="explorer_assigned_item">%1$s: address %2$s, command %3$s (%4$s)</string>
 </resources>

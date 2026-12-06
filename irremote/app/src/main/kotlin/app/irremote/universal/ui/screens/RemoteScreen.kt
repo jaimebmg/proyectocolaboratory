@@ -138,6 +138,7 @@ fun RemoteScreen(
     onBack: () -> Unit,
     onOpenEditor: (buttonId: String, keyId: String) -> Unit,
     onNewMacro: () -> Unit,
+    onOpenExplorer: () -> Unit,
 ) {
     val data by vm.data.collectAsStateWithLifecycle()
     val recording by vm.recordingCount.collectAsStateWithLifecycle()
@@ -230,6 +231,10 @@ fun RemoteScreen(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.remote_sync_menu)) },
                             onClick = { menuOpen = false; vm.syncDeviceWithProfile(device.id) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.explorer_menu)) },
+                            onClick = { menuOpen = false; onOpenExplorer() },
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.delete_device)) },

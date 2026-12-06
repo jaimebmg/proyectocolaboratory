@@ -105,6 +105,7 @@ fun ButtonEditorScreen(
     presetKeyId: String,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
+    onOpenExplorer: (keyId: String) -> Unit,
 ) {
     val data by vm.data.collectAsStateWithLifecycle()
     val device = data.devices.firstOrNull { it.id == deviceId }
@@ -320,6 +321,10 @@ fun ButtonEditorScreen(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Switch(checked = repeatable, onCheckedChange = { repeatable = it })
                 Text(stringResource(R.string.editor_repeatable))
+            }
+
+            OutlinedButton(onClick = { onOpenExplorer(keyId) }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.explorer_menu))
             }
 
             val canUse = action != null && problem == null
