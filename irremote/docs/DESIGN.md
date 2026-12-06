@@ -66,8 +66,26 @@ MainActivity -> AppRoot (tema, NoIrScreen / carga / NavHost)
 - **`:app` condicional** en `settings.gradle.kts` (`-PwithApp=true` o variable `CI`), ver `BUILD.md`.
 - Íconos: solo `material-icons-core`; el resto de etiquetas son texto (evita dependencia de iconos extendidos).
 - Haptics: `LocalHapticFeedback` (no requiere permiso `VIBRATE`).
-- Sin permiso `INTERNET`. Permiso `TRANSMIT_IR` (normal, se concede al instalar) y
+- Permisos: `INTERNET` y `REQUEST_INSTALL_PACKAGES` solo para la actualización desde la app (ver abajo); Internet nunca se usa
+  salvo que el usuario pulse «Buscar actualizaciones». Permiso `TRANSMIT_IR` (normal, se concede al instalar) y
   `<uses-feature android.hardware.consumerir required="false">` para poder instalar en equipos sin IR y explicarlo en pantalla.
+
+### Actualización desde la app (iteración 3)
+
+- **Lógica pura** en `:ircore` (`core/update/UpdateChecker.kt`, 16 tests): parsea `GET /repos/jaimebmg/proyectocolaboratory/releases?per_page=20`,
+  ignora borradores y tags que no empiecen por `irremote-v`, toma el de mayor `versionCode` (línea `versionCode: N` del cuerpo; si falta,
+  último número del tag `irremote-v1.0.N`) y lo compara con `BuildConfig.VERSION_CODE`: mayor = hay actualización; igual/menor o sin
+  lanzamientos = al día. Busca el asset `IR-Remote-Universal.apk` (URL de github.com del repo o `*.githubusercontent.com`, <= 100 MB) y su SHA-256
+  (línea `sha256:` del cuerpo, `digest` del asset o el asset `.sha256`). Se aceptan pre-releases (el CI publica así).
+- **App**: `UpdateViewModel` (estado sobrevive a rotación), `data/UpdateNetwork.kt` (HttpURLConnection, HTTPS, redirecciones manuales con
+  validación de host en cada salto, tamaño máximo, cancelación), sección «Actualizaciones» en Ajustes. Descarga a `cacheDir/updates`, verifica
+  SHA-256, y lanza `ACTION_VIEW` con `FileProvider` (`${applicationId}.updates`, solo `cache/updates/`). Si `canRequestPackageInstalls()` es
+  falso explica y abre `ACTION_MANAGE_UNKNOWN_APP_SOURCES`. Solo manual, sin trabajo en segundo plano.
+- **Firma**: Android solo actualiza con la misma firma. Con secretos `KEYSTORE_*` el APK debug (el instalable) se firma con la clave estable;
+  sin secretos sigue con la clave debug aleatoria y no se publica release. La primera instalación firmada con la clave estable exige desinstalar
+  la versión anterior una vez (la UI y la documentación lo advierten).
+- **Google Play**: si algún día se publica allí, compila con `-PUPDATES_ENABLED=false` (oculta la sección) y quita
+  `REQUEST_INSTALL_PACKAGES` del manifiesto: Play lo restringe y la tienda actualiza la app.
 
 ## 3. Alcance
 

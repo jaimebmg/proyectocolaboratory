@@ -28,6 +28,10 @@ jobs:
     defaults:
       run:
         working-directory: irremote
+    outputs:
+      has_keystore: ${{ steps.ver.outputs.has_keystore }}
+      version_code: ${{ steps.ver.outputs.version_code }}
+      version_name: ${{ steps.ver.outputs.version_name }}
     env:
       # settings.gradle.kts includes the :app module when CI is defined.
       CI: 'true'
@@ -71,6 +75,19 @@ jobs:
       - name: Make the wrapper executable
         run: chmod +x gradlew
 
+      # versionCode must increase on every build or Android refuses the in-app update.
+      # run_number grows by one per workflow run; +100 leaves room below it. NEVER lower this offset.
+      - name: Compute version (versionCode = run_number + 100)
+        id: ver
+        run: |
+          VC=$(( GITHUB_RUN_NUMBER + 100 ))
+          echo "VERSION_CODE=$VC" >> "$GITHUB_ENV"
+          {
+            echo "version_code=$VC"
+            echo "version_name=1.0.$VC"
+            echo "has_keystore=$HAS_KEYSTORE"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Prepare release signing (only when KEYSTORE_* secrets exist)
         if: env.HAS_KEYSTORE == 'true'
         env:
@@ -99,7 +116,7 @@ jobs:
       - name: Release APK and Android App Bundle
         run: ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
 
-      - name: Upload debug APK (signed with the debug key)
+      - name: Upload debug APK (stable key when KEYSTORE_* secrets exist, else random debug key)
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -142,3 +159,50 @@ jobs:
           name: irremote-lint-reports
           path: irremote/app/build/reports/lint-results-*
           if-no-files-found: warn
+
+  # Publishes the installable APK as a GitHub pre-release so the app can update itself.
+  # Runs only on pushes, only when the KEYSTORE_* secrets exist (otherwise the job is skipped).
+  release:
+    name: Publish pre-release (stable-signed APK)
+    needs: build
+    if: github.event_name == 'push' && needs.build.outputs.has_keystore == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION_CODE: ${{ needs.build.outputs.version_code }}
+      VERSION_NAME: ${{ needs.build.outputs.version_name }}
+      COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+    steps:
+      - name: Download the signed debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: irremote-debug-apk
+          path: apk
+
+      - name: Create the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apk
+          APK="$(ls *.apk | head -n1)"
+          mv "$APK" IR-Remote-Universal.apk
+          SHA="$(sha256sum IR-Remote-Universal.apk | cut -d' ' -f1)"
+          echo "$SHA  IR-Remote-Universal.apk" > IR-Remote-Universal.apk.sha256
+          TAG="irremote-v${VERSION_NAME}"
+          SUBJECT="$(printf '%s' "$COMMIT_MESSAGE" | head -n1 | cut -c1-200)"
+          {
+            echo "Build automatico de ${GITHUB_REF_NAME} (${GITHUB_SHA:0:7})."
+            echo
+            echo "${SUBJECT}"
+            echo
+            echo "versionCode: ${VERSION_CODE}"
+            echo "sha256: ${SHA}"
+          } > notes.md
+          # A re-run of the same workflow run produces the same tag: replace the old release.
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" IR-Remote-Universal.apk IR-Remote-Universal.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "IR Remote Universal ${VERSION_NAME}" --notes-file notes.md --prerelease

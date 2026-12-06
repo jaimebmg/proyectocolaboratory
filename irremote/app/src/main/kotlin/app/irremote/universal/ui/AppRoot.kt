@@ -153,7 +153,7 @@ private fun AppNav(vm: MainViewModel, factory: AppViewModelFactory) {
             )
         }
         composable(ROUTE_SETTINGS) {
-            SettingsScreen(vm = vm, snackbar = snackbar, onBack = { back() })
+            SettingsScreen(vm = vm, updates = viewModel(factory = factory), snackbar = snackbar, onBack = { back() })
         }
     }
 }

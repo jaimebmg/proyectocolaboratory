@@ -18,6 +18,12 @@ val hasReleaseSigning: Boolean =
     keystorePath != null && keystorePassword != null && releaseKeyAlias != null &&
         releaseKeyPassword != null && file(keystorePath ?: "").isFile
 
+// versionCode must grow with every CI build or Android refuses the in-app update.
+// CI passes VERSION_CODE = github.run_number + 100 (see docs/BUILD.md); local builds use 1.
+val appVersionCode: Int = signingValue("VERSION_CODE")?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+// Set -PUPDATES_ENABLED=false (or the env var) for a Google Play build: the store updates the app.
+val updatesEnabled: Boolean = signingValue("UPDATES_ENABLED")?.lowercase() != "false"
+
 android {
     namespace = "app.irremote.universal"
     compileSdk = 35
@@ -26,8 +32,9 @@ android {
         applicationId = "app.irremote.universal"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = "1.0.$appVersionCode"
+        buildConfigField("boolean", "UPDATES_ENABLED", updatesEnabled.toString())
     }
 
     signingConfigs {
@@ -50,7 +57,13 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
-        // The debug build type is signed automatically with the Android debug keystore.
+        debug {
+            // With the stable key configured, the installable (debug) APK is signed with it too, so
+            // every build can update the previous one. Without secrets: the random/default debug key.
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 
     compileOptions {
@@ -64,6 +77,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     lint {

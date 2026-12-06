@@ -47,10 +47,12 @@ import app.irremote.core.model.AppSettings
 import app.irremote.core.model.ThemeMode
 import app.irremote.universal.R
 import app.irremote.universal.ui.MainViewModel
+import app.irremote.universal.ui.UpdateViewModel
 
 @Composable
 fun SettingsScreen(
     vm: MainViewModel,
+    updates: UpdateViewModel,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
 ) {
@@ -157,6 +159,8 @@ fun SettingsScreen(
                 onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.settings_import)) }
+
+            if (updates.enabled) UpdatesSection(updates)
 
             SectionTitle(stringResource(R.string.settings_hardware), Modifier.padding(horizontal = 0.dp))
             Text(

@@ -79,7 +79,30 @@ En Play Console usa **Play App Signing** y sube el AAB firmado con la clave de s
 `.github/workflows/irremote-android.yml` se dispara en push (cualquier rama, incluidas `claude/**`), pull request y
 `workflow_dispatch` cuando cambia `irremote/**`. Para firmar el release en CI crea los secretos de repositorio
 `KEYSTORE_BASE64` (`base64 -w0 upload-keystore.jks`), `KEYSTORE_PASSWORD`, `KEY_ALIAS` y `KEY_PASSWORD`.
-Sin ellos el APK de release se sube sin firmar. Artefactos: APK debug, APK release, AAB, reportes de tests y de lint.
+Sin ellos el APK de release se sube sin firmar y no se publica ningún release. Artefactos: APK debug, APK release, AAB, reportes de tests y de lint.
+
+### Releases y actualización desde la app
+
+Objetivo: que el usuario actualice desde la propia app sin desinstalar. Requisitos y flujo:
+
+1. **versionCode**: `app/build.gradle.kts` lo lee de `VERSION_CODE` (env o propiedad; local = 1, `versionName = 1.0.<versionCode>`).
+   El CI usa `github.run_number + 100`, que crece en cada ejecución. No bajes ese offset jamás (Android rechaza versionCode menores).
+2. **Clave estable**: crea una vez el keystore y guárdalo fuera del repo (y en un gestor de contraseñas / copia offline):
+   `keytool -genkeypair -v -keystore irremote.jks -alias irremote -keyalg RSA -keysize 2048 -validity 10000`
+   y carga los secretos del repositorio (Settings > Secrets and variables > Actions): `KEYSTORE_BASE64` (`base64 -w0 irremote.jks`),
+   `KEYSTORE_PASSWORD`, `KEY_ALIAS` (= `irremote`), `KEY_PASSWORD`. Nunca los pongas en el repositorio ni en logs.
+3. **Con secretos**: el APK `debug` (instalable) y el `release` se firman con esa clave. En cada **push** (no pull_request) el job `release`
+   (único con `contents: write`) descarga el APK, lo renombra `IR-Remote-Universal.apk`, genera `IR-Remote-Universal.apk.sha256` y crea el
+   pre-release `irremote-v1.0.<versionCode>` con las líneas `versionCode: N` y `sha256: <hex>` en el cuerpo. La app lee eso.
+   Un re-run de la misma ejecución reemplaza el release con el mismo tag.
+4. **Sin secretos**: todo sigue como antes (APK debug con clave aleatoria por ejecución); el job `release` se omite (aparece como *skipped*).
+5. **Primera vez**: la versión instalada antes tiene otra firma; hay que desinstalarla una única vez (exporta antes la copia de seguridad) e
+   instalar el primer APK estable. Desde entonces las actualizaciones se instalan encima.
+6. **Rotar la clave**: cambiar de clave rompe las actualizaciones para todos los instalados (firma distinta: desinstalar y reinstalar).
+   Hazlo solo si la clave se compromete; actualiza los 4 secretos. **Si pierdes el keystore no podrás actualizar nunca más las instalaciones
+   existentes**: guarda copias.
+7. **Play Store**: si hay versión en Google Play, compila con `-PUPDATES_ENABLED=false`; ver DESIGN.md.
+8. Nota: el APK instalable es el `debug` firmado con la clave estable (más simple y sin R8); es depurable pero funcionalmente idéntico.
 
 ## 5. Resolución de problemas
 
