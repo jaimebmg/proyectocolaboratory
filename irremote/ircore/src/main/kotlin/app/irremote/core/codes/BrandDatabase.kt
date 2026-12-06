@@ -193,6 +193,32 @@ object BrandDatabase {
         notes = "Toshiba CT-9xxx style remotes (NEC 0x40; power 0x12 = widely published 02FD48B7). Only power/volume/mute kept; channel and digit codes were removed in verification because they could not be confirmed. Use the test.",
     )
 
+    // ---- Huawei EC2108V5 IPTV set-top box (ETB Colombia, also MTS/PTCL/Telekom units) ----------
+    // Source: a published ESP8266 bridge (IRremoteESP8266 sendNEC, 32-bit values sent MSB first, each pair of bytes
+    // complementary). To get the usual LSB-first NEC address/command each byte is bit-reversed: 0xCD -> 0xB3.
+    // The source reuses 0xCD32738C for OK and UP, and 0xCD32817E for POWER and VOL-, so UP and VOL- are omitted and
+    // POWER/OK are kept: if "power" lowers the volume (or "OK" moves up) the two are swapped; edit the button.
+    // Not measured on the ETB remote: ETB may differ from the MTS unit this came from. Use the interactive test.
+    private fun rev8(b: Int): Int = Integer.reverse(b and 0xFF) ushr 24
+
+    private val huaweiStb = CodeProfile(
+        id = "huawei_ec2108v5_nec_b3",
+        name = "Huawei EC2108V5 (IPTV, ETB/MTS, NEC dir. 0xB3)",
+        protocol = IrProtocol.NEC,
+        address = rev8(0xCD),
+        commands = mapOf(
+            POWER to rev8(0x81), CH_UP to rev8(0xA1), CH_DOWN to rev8(0x61), VOL_UP to rev8(0x01),
+            OK to rev8(0x73), DOWN to rev8(0x4B), LEFT to rev8(0x99), RIGHT to rev8(0x83),
+            INFO to rev8(0xC3), BACK to rev8(0xA3), HOME to rev8(0x11),
+            NUM_1 to rev8(0x49), NUM_2 to rev8(0xC9), NUM_3 to rev8(0x33), NUM_4 to rev8(0x71),
+            NUM_5 to rev8(0xF1), NUM_6 to rev8(0x13), NUM_7 to rev8(0x51), NUM_8 to rev8(0xD1),
+            NUM_9 to rev8(0x23), NUM_0 to rev8(0xE1),
+        ),
+        confidence = Confidence.LOW,
+        notes = "From a public IRremoteESP8266 bridge for the same box model (another operator). UP and VOL- missing " +
+            "(duplicate codes in the source). Test every key; ETB may use different codes.",
+    )
+
     val all: List<BrandEntry> = listOf(
         BrandEntry("Samsung", DeviceType.TV, listOf(samsungTv, samsungTvDiscrete)),
         BrandEntry("LG", DeviceType.TV, listOf(lgTv, lgTvDiscrete)),
@@ -201,6 +227,7 @@ object BrandDatabase {
         BrandEntry("Panasonic", DeviceType.TV, listOf(panasonicTv)),
         BrandEntry("Toshiba", DeviceType.TV, listOf(toshibaTv)),
         BrandEntry("Sony", DeviceType.AUDIO, listOf(sonyAudio)),
+        BrandEntry("Huawei EC2108V5 (ETB)", DeviceType.STB, listOf(huaweiStb)),
     )
 
     fun entriesFor(type: DeviceType): List<BrandEntry> = all.filter { it.type == type }
