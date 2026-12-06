@@ -91,10 +91,10 @@ Objetivo: que el usuario actualice desde la propia app sin desinstalar. Requisit
    `keytool -genkeypair -v -keystore irremote.jks -alias irremote -keyalg RSA -keysize 2048 -validity 10000`
    y carga los secretos del repositorio (Settings > Secrets and variables > Actions): `KEYSTORE_BASE64` (`base64 -w0 irremote.jks`),
    `KEYSTORE_PASSWORD`, `KEY_ALIAS` (= `irremote`), `KEY_PASSWORD`. Nunca los pongas en el repositorio ni en logs.
-3. **Con secretos**: el APK `debug` (instalable) y el `release` se firman con esa clave. En cada **push** (no pull_request) el job `release`
+3. **Con secretos**: el APK `debug` (instalable) y el `release` se firman con esa clave. En cada **push** o ejecución manual `workflow_dispatch` (nunca pull_request; en PR ni siquiera se usa el keystore) el job `release`
    (único con `contents: write`) descarga el APK, lo renombra `IR-Remote-Universal.apk`, genera `IR-Remote-Universal.apk.sha256` y crea el
    pre-release `irremote-v1.0.<versionCode>` con las líneas `versionCode: N` y `sha256: <hex>` en el cuerpo. La app lee eso.
-   Un re-run de la misma ejecución reemplaza el release con el mismo tag.
+   Un re-run de la misma ejecución reemplaza el release con el mismo tag (solo ese tag). Tras cargar los secretos basta «Re-run all jobs» en la ejecución anterior o lanzar el workflow a mano.
 4. **Sin secretos**: todo sigue como antes (APK debug con clave aleatoria por ejecución); el job `release` se omite (aparece como *skipped*).
 5. **Primera vez**: la versión instalada antes tiene otra firma; hay que desinstalarla una única vez (exporta antes la copia de seguridad) e
    instalar el primer APK estable. Desde entonces las actualizaciones se instalan encima.

@@ -35,7 +35,10 @@ jobs:
     env:
       # settings.gradle.kts includes the :app module when CI is defined.
       CI: 'true'
-      HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.KEYSTORE_PASSWORD != '' && secrets.KEY_ALIAS != '' && secrets.KEY_PASSWORD != '' }}
+      # `secrets` is not allowed in job-level `if`, but IS allowed here; the result (true/false, never a secret)
+      # is exposed to the release job through `outputs`. Never sign in pull_request runs: code from a PR
+      # would execute (Gradle) with the keystore on disk. (Fork PRs get no secrets anyway.)
+      HAS_KEYSTORE: ${{ github.event_name != 'pull_request' && secrets.KEYSTORE_BASE64 != '' && secrets.KEYSTORE_PASSWORD != '' && secrets.KEY_ALIAS != '' && secrets.KEY_PASSWORD != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -116,6 +119,11 @@ jobs:
       - name: Release APK and Android App Bundle
         run: ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
 
+      # The decoded keystore lives only in RUNNER_TEMP (ephemeral VM); delete it anyway.
+      - name: Remove the decoded keystore
+        if: always() && env.HAS_KEYSTORE == 'true'
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
       - name: Upload debug APK (stable key when KEYSTORE_* secrets exist, else random debug key)
         if: always()
         uses: actions/upload-artifact@v4
@@ -161,11 +169,15 @@ jobs:
           if-no-files-found: warn
 
   # Publishes the installable APK as a GitHub pre-release so the app can update itself.
-  # Runs only on pushes, only when the KEYSTORE_* secrets exist (otherwise the job is skipped).
+  # Runs only on pushes / manual runs (never pull_request), only when the KEYSTORE_* secrets exist (otherwise the job is skipped).
   release:
     name: Publish pre-release (stable-signed APK)
     needs: build
-    if: github.event_name == 'push' && needs.build.outputs.has_keystore == 'true'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.build.outputs.has_keystore == 'true'
+    # Serialise releases (no cancel: a cancelled run could leave a half-created release).
+    concurrency:
+      group: irremote-release
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -196,7 +208,8 @@ jobs:
           {
             echo "Build automatico de ${GITHUB_REF_NAME} (${GITHUB_SHA:0:7})."
             echo
-            echo "${SUBJECT}"
+            # "Commit: " prefix: untrusted text can never form a line the app parses as versionCode/sha256.
+            echo "Commit: ${SUBJECT//$'\r'/}"
             echo
             echo "versionCode: ${VERSION_CODE}"
             echo "sha256: ${SHA}"

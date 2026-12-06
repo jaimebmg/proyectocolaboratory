@@ -156,4 +156,91 @@ class UpdateCheckerTest {
         assertNull(UpdateChecker.extractVersionCode("irremote-vfoo", "versionCode: abc"))
         assertNull(UpdateChecker.extractVersionCode("irremote-v1.0.0", ""))
     }
+
+    @Test fun versionCodeLineTolerantToSpacesAndCase() {
+        assertEquals(42, UpdateChecker.extractVersionCode("x", "VERSIONCODE :   42   "))
+        assertEquals(42, UpdateChecker.extractVersionCode("x", "\tVersionCode:42\r\nfoo"))
+        // not at line start / extra text: ignored, falls back to tag
+        assertEquals(7, UpdateChecker.extractVersionCode("irremote-v1.0.7", "Commit: versionCode: 9999"))
+        assertNull(UpdateChecker.extractVersionCode("x", "versionCode: 12 extra"))
+        assertNull(UpdateChecker.extractVersionCode("x", "versionCode: 1234567890"))
+        assertNull(UpdateChecker.extractVersionCode("x", "versionCode: 0"))
+    }
+
+    @Test fun numericNotLexicographicComparisonOfTags() {
+        val json = list(release("irremote-v1.0.9"), release("irremote-v1.0.10"))
+        assertEquals(10, assertIs<UpdateCheck.Available>(UpdateChecker.check(json, 1)).release.versionCode)
+        assertEquals(UpdateCheck.UpToDate(10), UpdateChecker.check(json, 10))
+    }
+
+    @Test fun emptyBodyUsesTagAndHasNoSha() {
+        val info = assertIs<UpdateCheck.Available>(UpdateChecker.check(list(release("irremote-v1.0.55", "")), 1)).release
+        assertEquals(55, info.versionCode)
+        assertNull(info.sha256)
+        assertEquals("", info.notes)
+        assertTrue(info.sha256Url != null)
+    }
+
+    @Test fun nullBodyAndMissingAssetsAreTolerated() {
+        val json = """[{"tag_name":"irremote-v1.0.60","draft":false,"prerelease":true,"body":null}]"""
+        assertEquals(UpdateError.NO_APK, assertIs<UpdateCheck.Failed>(UpdateChecker.check(json, 1)).error)
+    }
+
+    @Test fun duplicateApkAssetUsesFirst() {
+        val assets = """[
+          {"name":"IR-Remote-Universal.apk","size":1,"browser_download_url":"$base/a/IR-Remote-Universal.apk"},
+          {"name":"IR-Remote-Universal.apk","size":2,"browser_download_url":"https://evil.example.com/x.apk"}]"""
+        val info = assertIs<UpdateCheck.Available>(UpdateChecker.check(list(release("irremote-v1.0.61", "", assets = assets)), 1)).release
+        assertEquals("$base/a/IR-Remote-Universal.apk", info.apkUrl)
+        assertEquals(1L, info.sizeBytes)
+    }
+
+    @Test fun sizeBoundaries() {
+        fun withSize(size: String) = """[{"name":"IR-Remote-Universal.apk","size":$size,"browser_download_url":"$base/t/IR-Remote-Universal.apk"}]"""
+        val max = UpdateChecker.MAX_APK_BYTES
+        assertIs<UpdateCheck.Available>(UpdateChecker.check(list(release("irremote-v1.0.62", assets = withSize("$max"))), 1))
+        assertIs<UpdateCheck.Failed>(UpdateChecker.check(list(release("irremote-v1.0.62", assets = withSize("${max + 1}"))), 1))
+        // unknown / missing size is accepted here; the downloader enforces the cap while streaming
+        val noSize = """[{"name":"IR-Remote-Universal.apk","browser_download_url":"$base/t/IR-Remote-Universal.apk"}]"""
+        assertEquals(0L, assertIs<UpdateCheck.Available>(UpdateChecker.check(list(release("irremote-v1.0.62", assets = noSize)), 1)).release.sizeBytes)
+    }
+
+    @Test fun unicodeAndEscapedBodyIsParsed() {
+        val json = """[{"tag_name":"irremote-v1.0.70","draft":false,"prerelease":true,
+            "body":"Cambios: \u00f1and\u00fa \ud83d\ude80\nversionCode: 70\r\nsha256: $sha","assets":[
+            {"name":"IR-Remote-Universal.apk","size":3,"browser_download_url":"$base/t/IR-Remote-Universal.apk"}]}]"""
+        val info = assertIs<UpdateCheck.Available>(UpdateChecker.check(json, 1)).release
+        assertEquals(70, info.versionCode)
+        assertEquals(sha, info.sha256)
+        assertTrue(info.notes.startsWith("Cambios: \u00f1and\u00fa"))
+        assertFalse(info.notes.contains("sha256"))
+    }
+
+    @Test fun apiErrorObjectsAreBadResponse() {
+        for (j in listOf(
+            """{"message":"API rate limit exceeded for 1.2.3.4.","documentation_url":"https://docs.github.com"}""",
+            """{"message":"rate limit"}""",
+        )) assertEquals(UpdateError.BAD_RESPONSE, assertIs<UpdateCheck.Failed>(UpdateChecker.check(j, 1)).error)
+    }
+
+    @Test fun commitSubjectCannotForgeMetadata() {
+        // the workflow prefixes the commit subject with "Commit: "; even a hostile subject stays inert
+        val body = "Build\n\nCommit: versionCode: 99999\n\nversionCode: 130\nsha256: $sha"
+        val info = assertIs<UpdateCheck.Available>(UpdateChecker.check(list(release("irremote-v1.0.130", body)), 1)).release
+        assertEquals(130, info.versionCode)
+    }
+
+    @Test fun trustedUrlsAreStrictAboutHosts() {
+        assertFalse(UpdateChecker.isTrustedDownloadUrl("https://raw.githubusercontent.com/jaimebmg/proyectocolaboratory/main/x.apk"))
+        assertFalse(UpdateChecker.isTrustedDownloadUrl("https://gist.githubusercontent.com/x"))
+        assertFalse(UpdateChecker.isTrustedDownloadUrl("https://evil.com\\.githubusercontent.com/x"))
+        assertFalse(UpdateChecker.isTrustedDownloadUrl("https://objects.githubusercontent.com.evil.com/x"))
+        assertFalse(UpdateChecker.isTrustedDownloadUrl("https://objects.githubusercontent.com:8443/x"))
+        assertFalse(UpdateChecker.isTrustedDownloadUrl("https://github.com/jaimebmg/proyectocolaboratory/../../evil/repo/x"))
+        assertFalse(UpdateChecker.isTrustedDownloadUrl("https://github.com/jaimebmg/proyectocolaboratory/%2e%2e/x"))
+        assertFalse(UpdateChecker.isTrustedDownloadUrl("https://github.com/jaimebmg/proyectocolaboratory-evil/x"))
+        assertFalse(UpdateChecker.isTrustedDownloadUrl("https://github.com"))
+        assertTrue(UpdateChecker.isTrustedDownloadUrl("https://GitHub.com/jaimebmg/proyectocolaboratory/releases/download/t/a.apk"))
+        assertTrue(UpdateChecker.isTrustedDownloadUrl("https://github-releases.githubusercontent.com/1/2?x=y"))
+    }
 }

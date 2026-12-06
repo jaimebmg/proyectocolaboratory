@@ -68,6 +68,14 @@ object UpdateChecker {
     fun errorForHttpStatus(status: Int): UpdateError =
         if (status == 403 || status == 429) UpdateError.RATE_LIMITED else UpdateError.HTTP_ERROR
 
+    /** Hosts GitHub serves release assets from (exact match; user-content hosts such as raw./gist. are NOT trusted). */
+    private val cdnHosts = setOf(
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "github-releases.githubusercontent.com",
+    )
+    private val hostChars = Regex("""^[a-z0-9.-]+$""")
+
     /** True only for https URLs on GitHub hosts (repo release downloads and their CDN). */
     fun isTrustedDownloadUrl(url: String): Boolean {
         if (!url.startsWith("https://")) return false
@@ -77,10 +85,12 @@ object UpdateChecker {
         val path = if (end < 0) "" else rest.substring(end)
         if (authority.isEmpty() || '@' in authority || ':' in authority) return false
         val host = authority.lowercase()
+        if (!hostChars.matches(host)) return false
         return when {
-            host == "github.com" -> path.startsWith(REPO_PATH_PREFIX)
-            host == "objects.githubusercontent.com" -> true
-            host.endsWith(".githubusercontent.com") && host.length > ".githubusercontent.com".length -> true
+            host == "github.com" ->
+                path.startsWith(REPO_PATH_PREFIX) && !path.contains("..") &&
+                    !path.contains("%2e", ignoreCase = true) && !path.contains('\\')
+            host in cdnHosts -> true
             else -> false
         }
     }
