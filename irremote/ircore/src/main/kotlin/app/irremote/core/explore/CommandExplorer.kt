@@ -3,6 +3,7 @@ package app.irremote.core.explore
 import app.irremote.core.codes.ProfileSync
 import app.irremote.core.ir.IrProtocol
 import app.irremote.core.model.ButtonAction
+import app.irremote.core.model.ButtonOrigin
 import app.irremote.core.model.Device
 import app.irremote.core.model.DeviceType
 import app.irremote.core.model.Ids
@@ -67,7 +68,8 @@ data class SweepSpec(
 
     companion object {
         const val MAX_SWEEP_VALUE = 255
-        const val DEFAULT_INTERVAL_MS = 1000
+        /** Slow enough for set-top boxes that animate menus before reacting. */
+        const val DEFAULT_INTERVAL_MS = 1500
         const val MIN_INTERVAL_MS = 400
         const val MAX_INTERVAL_MS = 3000
 
@@ -177,10 +179,10 @@ object CommandExplorer {
             is AssignTarget.Std -> {
                 val existing = device.buttonForKey(target.key)
                 if (existing != null) {
-                    val updated = existing.copy(action = action)
+                    val updated = existing.copy(action = action, origin = ButtonOrigin.EXPLORER)
                     AssignResult(replaceButton(device, updated), updated, true)
                 } else {
-                    val b = RemoteButton(newId(), target.key, target.key.defaultLabel, action, target.key.repeatable)
+                    val b = RemoteButton(newId(), target.key, target.key.defaultLabel, action, target.key.repeatable, ButtonOrigin.EXPLORER)
                     AssignResult(device.copy(buttons = device.buttons + b), b, false)
                 }
             }
@@ -189,10 +191,10 @@ object CommandExplorer {
                 require(label.isNotEmpty()) { "label is blank" }
                 val existing = device.customButtons.firstOrNull { it.label.equals(label, ignoreCase = true) }
                 if (existing != null) {
-                    val updated = existing.copy(action = action)
+                    val updated = existing.copy(action = action, origin = ButtonOrigin.EXPLORER)
                     AssignResult(replaceButton(device, updated), updated, true)
                 } else {
-                    val b = RemoteButton(newId(), null, label, action, false)
+                    val b = RemoteButton(newId(), null, label, action, false, ButtonOrigin.EXPLORER)
                     AssignResult(device.copy(buttons = device.buttons + b), b, false)
                 }
             }

@@ -26,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.irremote.universal.AppContainer
 import app.irremote.universal.ui.screens.ButtonEditorScreen
+import app.irremote.universal.ui.screens.CodesScreen
 import app.irremote.universal.ui.screens.ExplorerScreen
 import app.irremote.universal.ui.screens.HomeScreen
 import app.irremote.universal.ui.screens.MacroEditorScreen
@@ -42,6 +43,7 @@ private const val ROUTE_EDITOR = "editor/{deviceId}/{buttonId}/{keyId}"
 private const val ROUTE_WIZARD = "wizard"
 private const val ROUTE_MACRO = "macro/{macroId}"
 private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_CODES = "codes/{deviceId}"
 private const val ROUTE_EXPLORER = "explorer/{deviceId}/{keyId}"
 
 @Composable
@@ -113,6 +115,7 @@ private fun AppNav(vm: MainViewModel, factory: AppViewModelFactory) {
                 onOpenEditor = { buttonId, keyId -> nav.navigate("editor/$deviceId/$buttonId/$keyId") },
                 onNewMacro = { nav.navigate("macro/new") },
                 onOpenExplorer = { nav.navigate("explorer/$deviceId/none") },
+                onOpenCodes = { nav.navigate("codes/$deviceId") },
             )
         }
         composable(
@@ -127,6 +130,19 @@ private fun AppNav(vm: MainViewModel, factory: AppViewModelFactory) {
                 ex = viewModel<ExplorerViewModel>(factory = factory),
                 deviceId = entry.arguments?.getString("deviceId").orEmpty(),
                 presetKeyId = entry.arguments?.getString("keyId").orEmpty(),
+                snackbar = snackbar,
+                onBack = { back() },
+                onOpenCodes = { nav.navigate("codes/${entry.arguments?.getString("deviceId").orEmpty()}") },
+            )
+        }
+        composable(
+            route = ROUTE_CODES,
+            arguments = listOf(navArgument("deviceId") { type = NavType.StringType }),
+        ) { entry ->
+            CodesScreen(
+                vm = vm,
+                cv = viewModel<CodesViewModel>(factory = factory),
+                deviceId = entry.arguments?.getString("deviceId").orEmpty(),
                 snackbar = snackbar,
                 onBack = { back() },
             )

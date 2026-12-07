@@ -139,6 +139,7 @@ fun RemoteScreen(
     onOpenEditor: (buttonId: String, keyId: String) -> Unit,
     onNewMacro: () -> Unit,
     onOpenExplorer: () -> Unit,
+    onOpenCodes: () -> Unit,
 ) {
     val data by vm.data.collectAsStateWithLifecycle()
     val recording by vm.recordingCount.collectAsStateWithLifecycle()
@@ -235,6 +236,10 @@ fun RemoteScreen(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.explorer_menu)) },
                             onClick = { menuOpen = false; onOpenExplorer() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.codes_menu)) },
+                            onClick = { menuOpen = false; onOpenCodes() },
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.delete_device)) },

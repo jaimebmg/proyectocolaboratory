@@ -102,6 +102,7 @@ object BackupCodec {
             "repeatIntervalMs" to d.settings.repeatIntervalMs,
             "theme" to d.settings.theme.id,
             "defaultMacroDelayMs" to d.settings.defaultMacroDelayMs,
+            "explorerReactionSteps" to d.settings.explorerReactionSteps,
         ),
         "devices" to d.devices.map { deviceMap(it) },
         "macros" to d.macros.map { macroMap(it) },
@@ -117,13 +118,18 @@ object BackupCodec {
         "buttons" to d.buttons.map { buttonMap(it) },
     )
 
-    private fun buttonMap(b: RemoteButton): Map<String, Any?> = linkedMapOf(
-        "id" to b.id,
-        "key" to b.key?.id,
-        "label" to b.label,
-        "repeatable" to b.repeatable,
-        "action" to actionMap(b.action),
-    )
+    private fun buttonMap(b: RemoteButton): Map<String, Any?> {
+        val m = linkedMapOf<String, Any?>(
+            "id" to b.id,
+            "key" to b.key?.id,
+            "label" to b.label,
+            "repeatable" to b.repeatable,
+            "action" to actionMap(b.action),
+        )
+        // Written only when known, so backups of unmarked buttons stay byte-identical to older versions.
+        if (b.origin != ButtonOrigin.UNKNOWN) m["origin"] = b.origin.id
+        return m
+    }
 
     private fun actionMap(a: ButtonAction): Map<String, Any?> = when (a) {
         is ButtonAction.Protocol -> linkedMapOf(
@@ -163,6 +169,7 @@ object BackupCodec {
             repeatIntervalMs = o.int("repeatIntervalMs", def.repeatIntervalMs),
             theme = ThemeMode.fromId(o.strOrNull("theme")),
             defaultMacroDelayMs = o.int("defaultMacroDelayMs", def.defaultMacroDelayMs),
+            explorerReactionSteps = o.int("explorerReactionSteps", def.explorerReactionSteps),
         )
     }
 
@@ -188,6 +195,7 @@ object BackupCodec {
             label = o.str("label", key?.defaultLabel ?: ""),
             action = decodeAction(o["action"]),
             repeatable = o.bool("repeatable", key?.repeatable ?: false),
+            origin = ButtonOrigin.fromId(o.strOrNull("origin")),
         )
     }
 

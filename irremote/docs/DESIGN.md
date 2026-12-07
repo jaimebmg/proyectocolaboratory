@@ -169,3 +169,19 @@ mayor base de códigos (Xiaomi Mi Box/Mi TV, Roku, Apple TV, Fire TV, soundbars,
   queda en pausa (el usuario pulsa Iniciar para seguir).
 - Modo "Barrer direcciones": incluido (comando fijo, direcciones 0..255; tope 255 también en NEC extendido de 16 bits).
 - Pendiente: barrido de direcciones de 16 bits completas, protocolos con campo extra (Panasonic), asignar a Pronto/Raw.
+
+## Iteración 5 (latencia del decodificador y pantalla "Códigos asignados")
+
+Problema: en un Huawei EC2108V5 (ETB) las teclas asignadas con el explorador no funcionaban al probarlas: el equipo reacciona
+con retraso y, al pulsar "¡Ese reaccionó!", ya se había enviado el comando siguiente.
+
+- **Pantalla "Códigos asignados"** (menú ⋮ del control y botón en el explorador, ruta `codes/{deviceId}`, `CodesViewModel`):
+  lista todos los botones con protocolo, dirección y comando en decimal y hex (Pronto/Raw solo lectura), origen (perfil,
+  explorador, editado a mano, desconocido), "Probar", afinado `◀ −1`, `+1 ▶`, `−10`, `+10` (guardan y transmiten al instante),
+  "Editar" (dirección/comando con validación de rango por protocolo), "Deshacer" (valor al abrir la pantalla), buscador,
+  y "Copiar lista" / "Compartir lista" (texto plano para pasar los códigos al desarrollador). Autoguardado, indicado arriba.
+- **Explorador**: intervalo por defecto 1500 ms (rango 400-3000), aviso de latencia, historial de los últimos 8 comandos y
+  "Retraso de reacción" (0-3, recordado en ajustes, defecto 1). "¡Ese reaccionó!" detiene el barrido, abre el diálogo con los
+  candidatos actual/-1/-2/-3 (edad en segundos, botón "¿Este es?" que lo reenvía), reenvía el preseleccionado y asigna el
+  que el usuario confirme. Tras asignar aparece "Probar ahora" y "Seguir" (el barrido sigue en pausa hasta pulsar).
+- Modelo: `RemoteButton.origin` y `AppSettings.explorerReactionSteps`, ambos opcionales en el respaldo (sin cambio de versión).

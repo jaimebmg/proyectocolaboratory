@@ -110,11 +110,11 @@ para ambos. `Pronto.toPronto` genera un código de una sola secuencia. Se rechaz
 {
   "format": "irremote-backup",
   "version": 1,
-  "settings": { "haptics": true, "repeatIntervalMs": 110, "theme": "system", "defaultMacroDelayMs": 500 },
+  "settings": { "haptics": true, "repeatIntervalMs": 110, "theme": "system", "defaultMacroDelayMs": 500, "explorerReactionSteps": 1 },
   "devices": [{
     "id": "uuid", "name": "TV Sala", "room": "Sala", "type": "tv", "brand": "LG", "favorite": false,
     "buttons": [{
-      "id": "uuid", "key": "power", "label": "Power", "repeatable": false,
+      "id": "uuid", "key": "power", "label": "Power", "repeatable": false, "origin": "explorer",
       "action": { "kind": "protocol", "protocol": "nec", "address": 4, "command": 8, "extra": 0 }
     }]
   }],
@@ -130,6 +130,8 @@ para ambos. `Pronto.toPronto` genera un código de una sola secuencia. Se rechaz
 
 - `action.kind`: `protocol` (`protocol` = `IrProtocol.id`), `pronto` (`hex`), `raw` (`frequency`, `pattern` en us).
 - `type`: `tv, stb, ac, audio, dvd, projector, fan, custom`. `key`: `StdKey.id` o `null` (botón personalizado).
+- `origin` (opcional, `explorer` o `edited`; solo se escribe si se conoce) y `settings.explorerReactionSteps` (0..3) se añadieron
+  en la iteración 5 sin cambiar `version`: los respaldos antiguos siguen cargando.
 - Campos faltantes se toleran con valores por defecto; una versión mayor a la soportada se rechaza.
 - Los ajustes se sanean al importar (`repeatIntervalMs` 40-500, esperas 0-60000 ms).
 - Los ids de `IrProtocol`, `StdKey` y `DeviceType` son parte del formato: no renombrar.
@@ -147,7 +149,7 @@ Herramienta para descubrir códigos desconocidos barriendo valores de un protoco
 
 - `SweepSpec(protocol, mode, fixed, from, to, intervalMs)`: `COMMANDS` (dirección fija, barre comando) o `ADDRESSES`
   (comando fijo, barre dirección). Rango válido: 0..min(255, 2^bits-1) con los bits de `IrProtocol`; intervalo 400-3000 ms
-  (defecto 1000). Protocolos ofrecidos: NEC, NEC_EXT, NEC2, SAMSUNG32, SONY12/15/20, RC5, RC5X, RC6, JVC.
+  (defecto 1500 desde la iteración 5). Protocolos ofrecidos: NEC, NEC_EXT, NEC2, SAMSUNG32, SONY12/15/20, RC5, RC5X, RC6, JVC.
 - `SweepState`: posición actual; `next/previous/jumpTo` acotan al rango (no envuelven ni lanzan); `position/total` para "N/256".
 - `CommandExplorer.defaultSpec(device)`: protocolo/dirección más usados por los botones del dispositivo, si no los de su
   perfil (`ProfileSync.matchingProfile`), si no NEC dirección 0. `keysFor(type)`: teclas estándar según el tipo de equipo.
@@ -155,3 +157,16 @@ Herramienta para descubrir códigos desconocidos barriendo valores de un protoco
   etiqueta y `repeatable` y solo cambia la acción; si no existe se crea. Botón personalizado: se reemplaza el de igual
   etiqueta (sin distinguir mayúsculas), si no se crea. Nunca hay dos botones con la misma tecla. El resultado se persiste con
   el formato de respaldo existente (sin cambios de versión).
+
+### 6.1 Latencia y afinado (iteración 5, `core/explore/CodeTuning.kt`)
+
+- `SendHistory` (últimos 8 comandos enviados con su instante) y `ReactionCandidates.build`: candidatos "actual, -1, -2..." sin
+  duplicados, nunca más de 4, con edad en ms; si no hay historial usa el comando actual. `defaultIndex(candidates, latencia)`
+  preselecciona el candidato `latencia` pasos atrás (acotado a la lista). La asignación usa el candidato elegido, no el actual.
+- `CodeTuner`: `adjustCommand/adjustAddress(±N)` saturan en 0..máximo de `IrProtocol.commandBits/addressBits` (no envuelven);
+  `withCommand/withAddress` validan rango (null si no cabe); `replaceAction` cambia solo un botón del `Device`.
+- `TuneSession`: estado original (acción + origen) del primer cambio de cada botón en una visita, para "Deshacer".
+- `CodeRows` / `CodeListFormatter`: filas para la pantalla "Códigos asignados" (origen `PROFILE/EXPLORER/EDITED/UNKNOWN`, tipo
+  `PROTOCOL/PRONTO/RAW`) y texto exportable neutral en idioma (una línea por botón:
+  `mute "Mute": NEC addr=0xB3 (179) cmd=0x88 (136) [explorer]`).
+- `ButtonOrigin` en `RemoteButton.origin`: `EXPLORER` al asignar con el explorador, `EDITED` al editar a mano o afinar.

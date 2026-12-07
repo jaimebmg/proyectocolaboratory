@@ -47,6 +47,7 @@ import app.irremote.core.ir.NumberParser
 import app.irremote.core.ir.IrProtocol
 import app.irremote.core.ir.IrSignal
 import app.irremote.core.model.ButtonAction
+import app.irremote.core.model.ButtonOrigin
 import app.irremote.core.model.Ids
 import app.irremote.core.model.RemoteButton
 import app.irremote.core.model.StdKey
@@ -345,6 +346,7 @@ fun ButtonEditorScreen(
                                     label = label.trim(),
                                     action = action,
                                     repeatable = repeatable,
+                                    origin = if (existing != null && existing.action == action) existing.origin else ButtonOrigin.EDITED,
                                 ),
                             )
                             onBack()

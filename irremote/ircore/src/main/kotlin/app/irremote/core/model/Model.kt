@@ -56,6 +56,21 @@ sealed class ButtonAction {
     }
 }
 
+/** How a button's code got there, when known. Old data and profile-created buttons are [UNKNOWN]. */
+enum class ButtonOrigin(val id: String) {
+    UNKNOWN("unknown"),
+
+    /** Assigned with the command explorer (a sweep; the code may be off by latency, so it is worth verifying). */
+    EXPLORER("explorer"),
+
+    /** Changed by hand in the editor or fine-tuned in the assigned-codes screen. */
+    EDITED("edited");
+
+    companion object {
+        fun fromId(id: String?): ButtonOrigin = values().firstOrNull { it.id == id } ?: UNKNOWN
+    }
+}
+
 data class RemoteButton(
     val id: String,
     /** Standard key this button represents, or null for a custom button. */
@@ -64,6 +79,7 @@ data class RemoteButton(
     val action: ButtonAction,
     /** Auto-repeat while held. */
     val repeatable: Boolean = key?.repeatable ?: false,
+    val origin: ButtonOrigin = ButtonOrigin.UNKNOWN,
 )
 
 data class Device(
@@ -128,15 +144,20 @@ data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     /** Default delay inserted between macro steps when the user adds a press. */
     val defaultMacroDelayMs: Int = Macro.DEFAULT_WAIT_MS,
+    /** Explorer: how many commands the device usually lags behind (0..3); preselects the assign candidate. */
+    val explorerReactionSteps: Int = DEFAULT_REACTION_STEPS,
 ) {
     fun sanitized(): AppSettings = copy(
         repeatIntervalMs = repeatIntervalMs.coerceIn(MIN_REPEAT_MS, MAX_REPEAT_MS),
         defaultMacroDelayMs = defaultMacroDelayMs.coerceIn(0, Macro.MAX_WAIT_MS),
+        explorerReactionSteps = explorerReactionSteps.coerceIn(0, MAX_REACTION_STEPS),
     )
 
     companion object {
         const val MIN_REPEAT_MS = 40
         const val MAX_REPEAT_MS = 500
+        const val MAX_REACTION_STEPS = 3
+        const val DEFAULT_REACTION_STEPS = 1
     }
 }
 

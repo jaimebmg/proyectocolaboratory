@@ -9,11 +9,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.irremote.core.explore.AssignTarget
 import app.irremote.core.explore.CommandExplorer
+import app.irremote.core.explore.ReactionCandidate
+import app.irremote.core.explore.ReactionCandidates
+import app.irremote.core.explore.SendHistory
 import app.irremote.core.explore.SweepMode
 import app.irremote.core.explore.SweepSpec
 import app.irremote.core.explore.SweepState
 import app.irremote.core.ir.IrProtocol
 import app.irremote.core.ir.NumberParser
+import app.irremote.core.model.AppSettings
 import app.irremote.core.model.ButtonAction
 import app.irremote.core.model.DeviceType
 import app.irremote.core.model.StdKey
@@ -68,6 +72,24 @@ class ExplorerViewModel(private val container: AppContainer) : ViewModel() {
         private set
     val assigned = mutableStateListOf<AssignedItem>()
 
+    /** Last commands transmitted by the sweep (device lag: the one that reacted is often not the last). */
+    var history by mutableStateOf(SendHistory())
+        private set
+
+    /** Candidates shown by the assign dialog (newest first) and the one currently selected. */
+    var candidates by mutableStateOf<List<ReactionCandidate>>(emptyList())
+        private set
+    var selected by mutableIntStateOf(0)
+        private set
+
+    /** Remembered setting: how many commands the device usually lags behind (0..3). */
+    var reactionSteps by mutableIntStateOf(AppSettings.DEFAULT_REACTION_STEPS)
+        private set
+
+    /** The command just assigned, while the user decides between "Probar ahora" and "Seguir". */
+    var justAssigned by mutableStateOf<AssignedItem?>(null)
+        private set
+
     val events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 8)
 
     private var initialized = false
@@ -78,6 +100,7 @@ class ExplorerViewModel(private val container: AppContainer) : ViewModel() {
         if (initialized) return
         val device = repository.data.value.devices.firstOrNull { it.id == id } ?: return
         initialized = true
+        reactionSteps = repository.data.value.settings.explorerReactionSteps
         deviceId = id
         deviceType = device.type
         presetKey = key
@@ -103,6 +126,12 @@ class ExplorerViewModel(private val container: AppContainer) : ViewModel() {
 
     val specProblem: String?
         get() = spec?.validate() ?: if (spec == null) "not a number" else null
+
+    fun updateReactionSteps(n: Int) {
+        val v = n.coerceIn(0, AppSettings.MAX_REACTION_STEPS)
+        reactionSteps = v
+        repository.update { it.copy(settings = it.settings.copy(explorerReactionSteps = v).sanitized()) }
+    }
 
     fun chooseProtocol(p: IrProtocol) {
         val current = spec ?: SweepSpec(protocol, mode, 0)
@@ -139,6 +168,8 @@ class ExplorerViewModel(private val container: AppContainer) : ViewModel() {
         stopJob()
         sweep = null
         finished = false
+        justAssigned = null
+        history = SendHistory()
     }
 
     /** Starts or resumes the automatic sweep from the current command (which is sent again first). */
@@ -147,6 +178,7 @@ class ExplorerViewModel(private val container: AppContainer) : ViewModel() {
         if (running) return
         if (!hasEmitter) { emit(R.string.msg_no_emitter); return }
         finished = false
+        justAssigned = null
         stopJob()
         running = true
         val j = viewModelScope.launch(start = CoroutineStart.LAZY) {
@@ -157,6 +189,7 @@ class ExplorerViewModel(private val container: AppContainer) : ViewModel() {
                     sweep = cur
                     val r = sender.tap(deviceId, cur.action)
                     if (r !is SendResult.Ok) { report(r); break }
+                    history = history.add(cur.action, nowMs())
                     delay(cur.spec.intervalMs.toLong())
                     if (!cur.hasNext) { finished = true; break }
                     cur = cur.next()
@@ -193,6 +226,7 @@ class ExplorerViewModel(private val container: AppContainer) : ViewModel() {
         finished = false
         val n = f(st)
         sweep = n
+        justAssigned = null
         sendOnce(n)
     }
 
@@ -203,10 +237,19 @@ class ExplorerViewModel(private val container: AppContainer) : ViewModel() {
         sendOnce(st)
     }
 
-    private fun sendOnce(st: SweepState) {
+    private fun sendOnce(st: SweepState) = sendAction(st.action, record = true)
+
+    /** Transmits [action] once; only sweep commands are [record]ed, confirmations of candidates are not. */
+    private fun sendAction(action: ButtonAction.Protocol, record: Boolean) {
         if (!hasEmitter) { emit(R.string.msg_no_emitter); return }
-        job = viewModelScope.launch { report(sender.tap(deviceId, st.action)) }
+        job = viewModelScope.launch {
+            val r = sender.tap(deviceId, action)
+            if (r is SendResult.Ok && record) history = history.add(action, nowMs())
+            report(r)
+        }
     }
+
+    private fun nowMs(): Long = System.nanoTime() / 1_000_000L
 
     private fun stopJob() {
         job?.cancel()
@@ -216,11 +259,47 @@ class ExplorerViewModel(private val container: AppContainer) : ViewModel() {
 
     // ---- assignment --------------------------------------------------------------------
 
-    /** "That one reacted": stops the sweep and opens the assignment dialog. */
+    /**
+     * "That one reacted": stops the sweep, builds the candidate list from the history (the device may have reacted
+     * to an earlier command), preselects the one suggested by [reactionSteps], opens the assignment dialog and
+     * transmits the preselected candidate again as a confirmation.
+     */
     fun reacted() {
-        if (sweep == null) return
+        val st = sweep ?: return
         stopJob()
+        justAssigned = null
+        candidates = ReactionCandidates.build(history, nowMs(), st.action)
+        selected = ReactionCandidates.defaultIndex(candidates, reactionSteps)
         assignOpen = true
+        candidates.getOrNull(selected)?.let { sendAction(it.action, record = false) }
+    }
+
+    /** Selects candidate [index] and transmits it again ("is this the one?"). */
+    fun selectCandidate(index: Int) {
+        val c = candidates.getOrNull(index) ?: return
+        selected = index
+        stopJob()
+        sendAction(c.action, record = false)
+    }
+
+    /** Sends the selected candidate again. */
+    fun testSelected() = selectCandidate(selected)
+
+    /** "Probar ahora" after an assignment: sends the code that was just stored. */
+    fun testJustAssigned() {
+        val a = justAssigned ?: return
+        stopJob()
+        sendAction(a.action, record = false)
+    }
+
+    /** "Seguir": hides the confirmation card and resumes the sweep from the next command. */
+    fun continueSweep() {
+        justAssigned = null
+        play()
+    }
+
+    fun dismissJustAssigned() {
+        justAssigned = null
     }
 
     fun dismissAssign() {
@@ -233,7 +312,7 @@ class ExplorerViewModel(private val container: AppContainer) : ViewModel() {
      */
     fun assign(target: AssignTarget) {
         val st = sweep ?: return
-        val action = st.action
+        val action = candidates.getOrNull(selected)?.action ?: st.action
         var replaced = false
         var ok = false
         repository.update { data ->
@@ -252,7 +331,9 @@ class ExplorerViewModel(private val container: AppContainer) : ViewModel() {
             emit(R.string.explorer_assign_failed)
             return
         }
-        assigned.add(AssignedItem(action, target, replaced))
+        val item = AssignedItem(action, target, replaced)
+        assigned.add(item)
+        justAssigned = item
         emit(if (replaced) R.string.explorer_replaced else R.string.explorer_saved)
         sweep = st.next()
     }

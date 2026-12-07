@@ -68,9 +68,11 @@ import app.irremote.core.explore.AssignTarget
 import app.irremote.core.explore.ExplorerProtocols
 import app.irremote.core.explore.SweepMode
 import app.irremote.core.explore.SweepSpec
+import app.irremote.core.model.AppSettings
 import app.irremote.core.model.StdKey
 import app.irremote.core.explore.CommandExplorer
 import app.irremote.universal.R
+import app.irremote.universal.ui.AssignedItem
 import app.irremote.universal.ui.ExplorerViewModel
 import app.irremote.universal.ui.MainViewModel
 
@@ -93,6 +95,7 @@ fun ExplorerScreen(
     presetKeyId: String,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
+    onOpenCodes: () -> Unit,
 ) {
     val data by vm.data.collectAsStateWithLifecycle()
     val device = data.devices.firstOrNull { it.id == deviceId }
@@ -141,11 +144,15 @@ fun ExplorerScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Notice(stringResource(R.string.explorer_warning), error = false)
+            Notice(stringResource(R.string.explorer_latency_notice), error = false)
             if (!ex.hasEmitter) Notice(stringResource(R.string.no_ir_banner), error = true)
 
             if (ex.sweep == null) ConfigForm(ex) else SweepPanel(ex)
 
             AssignedList(ex)
+            OutlinedButton(onClick = onOpenCodes, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.explorer_view_codes))
+            }
         }
     }
 
@@ -240,6 +247,8 @@ private fun ConfigForm(ex: ExplorerViewModel) {
         modifier = Modifier.semantics { contentDescription = "${ex.intervalMs} ms" },
     )
 
+    ReactionControl(ex)
+
     val problem = ex.specProblem
     if (problem != null) {
         Text(stringResource(R.string.explorer_invalid, problem), color = MaterialTheme.colorScheme.error)
@@ -296,6 +305,8 @@ private fun SweepPanel(ex: ExplorerViewModel) {
     }
     if (ex.finished) Text(stringResource(R.string.explorer_finished), color = MaterialTheme.colorScheme.primary)
 
+    ex.justAssigned?.let { item -> JustAssignedCard(ex, item) }
+
     Button(
         onClick = { ex.reacted() },
         colors = ButtonDefaults.buttonColors(
@@ -332,9 +343,60 @@ private fun SweepPanel(ex: ExplorerViewModel) {
             enabled = jumpText.isNotBlank(),
         ) { Text(stringResource(R.string.explorer_jump_go)) }
     }
+    ReactionControl(ex)
     Text(stringResource(R.string.explorer_tip), style = MaterialTheme.typography.bodySmall)
     TextButton(onClick = { ex.editParameters() }, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.explorer_edit_params))
+    }
+}
+
+@Composable
+private fun ReactionControl(ex: ExplorerViewModel) {
+    Text(stringResource(R.string.explorer_reaction_label, ex.reactionSteps), style = MaterialTheme.typography.labelLarge)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (n in 0..AppSettings.MAX_REACTION_STEPS) {
+            val desc = stringResource(R.string.explorer_reaction_option_desc, n)
+            FilterChip(
+                selected = ex.reactionSteps == n,
+                onClick = { ex.updateReactionSteps(n) },
+                label = { Text(n.toString()) },
+                modifier = Modifier.semantics { contentDescription = desc },
+            )
+        }
+    }
+    Text(stringResource(R.string.explorer_reaction_hint), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun JustAssignedCard(ex: ExplorerViewModel, item: AssignedItem) {
+    val name = when (val t = item.target) {
+        is AssignTarget.Std -> keyLabel(t.key)
+        is AssignTarget.Custom -> t.label
+    }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(
+                    R.string.explorer_just_assigned,
+                    name,
+                    item.action.command.toString(),
+                    hexOf(item.action.command),
+                ),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { ex.testJustAssigned() }, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.explorer_test_now))
+                }
+                Button(onClick = { ex.continueSweep() }, enabled = ex.hasEmitter, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.explorer_continue))
+                }
+            }
+        }
     }
 }
 
@@ -374,7 +436,7 @@ private fun AssignDialog(ex: ExplorerViewModel, device: app.irremote.core.model.
     } else {
         StdKey.fromId(keyId)?.takeIf { it in keys }?.let { AssignTarget.Std(it) }
     }
-    val action = st.action
+    val action = ex.candidates.getOrNull(ex.selected)?.action ?: st.action
     AlertDialog(
         onDismissRequest = { ex.dismissAssign() },
         title = {
@@ -382,6 +444,29 @@ private fun AssignDialog(ex: ExplorerViewModel, device: app.irremote.core.model.
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.explorer_candidates_title), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.explorer_candidates_hint), style = MaterialTheme.typography.bodySmall)
+                for ((i, c) in ex.candidates.withIndex()) {
+                    val stepsLabel = if (c.stepsBack == 0) {
+                        stringResource(R.string.explorer_candidate_current)
+                    } else {
+                        stringResource(R.string.explorer_candidate_back, c.stepsBack)
+                    }
+                    val line = stringResource(
+                        R.string.explorer_candidate_line,
+                        stepsLabel, c.action.command, hexOf(c.action.command), c.ageMs / 1000f,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable { ex.selectCandidate(i) },
+                    ) {
+                        RadioButton(selected = ex.selected == i, onClick = { ex.selectCandidate(i) })
+                        Text(line, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { ex.selectCandidate(i) }) {
+                            Text(stringResource(R.string.explorer_candidate_test))
+                        }
+                    }
+                }
                 Text(stringResource(R.string.explorer_assign_hint), style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
@@ -402,7 +487,7 @@ private fun AssignDialog(ex: ExplorerViewModel, device: app.irremote.core.model.
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
                         items(keys, key = { it.id }) { k ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,

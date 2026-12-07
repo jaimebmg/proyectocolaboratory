@@ -329,6 +329,7 @@ class AppViewModelFactory(private val container: AppContainer) : ViewModelProvid
             modelClass.isAssignableFrom(MainViewModel::class.java) -> MainViewModel(container) as T
             modelClass.isAssignableFrom(WizardViewModel::class.java) -> WizardViewModel(container) as T
             modelClass.isAssignableFrom(ExplorerViewModel::class.java) -> ExplorerViewModel(container) as T
+            modelClass.isAssignableFrom(CodesViewModel::class.java) -> CodesViewModel(container) as T
             modelClass.isAssignableFrom(UpdateViewModel::class.java) -> UpdateViewModel(container) as T
             else -> throw IllegalArgumentException("Unknown ViewModel: ${modelClass.name}")
         }
