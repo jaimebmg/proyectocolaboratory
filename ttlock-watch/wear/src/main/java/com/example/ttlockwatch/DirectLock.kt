@@ -30,6 +30,13 @@ object DirectLock {
     private fun lockData(ctx: Context) =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lockData", "").orEmpty()
 
+    /** Prepara el servicio Bluetooth del SDK (se llama al arrancar el proceso para no perder tiempo al abrir). */
+    fun prepare(ctx: Context) {
+        if (ready) return
+        try { TTLockClient.getDefault().prepareBTService(ctx.applicationContext); ready = true }
+        catch (e: Throwable) { Log.d(TAG, "prepare falló: ${e.message}") }
+    }
+
     /** Libera el SDK tras una orden colgada, para que la siguiente no choque. */
     private fun reset() {
         try { TTLockClient.getDefault().stopBTService() } catch (_: Throwable) {}
@@ -43,7 +50,7 @@ object DirectLock {
         val data = lockData(ctx)
         if (data.isEmpty()) return "sin lockData en el reloj"
         return try {
-            if (!ready) { TTLockClient.getDefault().prepareBTService(ctx.applicationContext); ready = true }
+            prepare(ctx)
             mutex.withLock {
               val t0 = SystemClock.elapsedRealtime()
               withTimeoutOrNull(12_000) {

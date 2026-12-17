@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.*
 import androidx.lifecycle.lifecycleScope
@@ -49,6 +51,13 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
     private var estado by mutableStateOf(Estado.REPOSO)
     private var detalle by mutableStateOf("")
     private var errorDirecto = ""
+    private val tActividad = SystemClock.elapsedRealtime()
+
+    /** Registra cuánto ha pasado desde que se lanzó la app (diagnóstico de latencia). */
+    private fun marca(texto: String) {
+        val ahora = SystemClock.elapsedRealtime()
+        Log.d("TTLockWatch", "$texto: ${ahora - tActividad} ms desde la pantalla, ${ahora - Process.getStartElapsedRealtime()} ms desde el inicio del proceso")
+    }
 
     override fun onMessageReceived(event: MessageEvent) {
         if (event.path != "/result") return
@@ -78,6 +87,7 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
                 val err = DirectLock.unlock(this@MainActivity)
                 if (err == null) {
                     estado = Estado.ABIERTO; detalle = "directo"; vibrar(150)
+                    marca("Abierto")
                     // Con la puerta ya abierta, consultar la batería de la cerradura (solo en la app).
                     val bateria = DirectLock.battery(this@MainActivity)
                     if (bateria != null && estado == Estado.ABIERTO) {
@@ -136,7 +146,7 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pedirPermisos()
-        sincronizarLockData()
+        if (!DirectLock.hasLockData(this)) sincronizarLockData()   // solo si aún no hay lockData; las actualizaciones llegan por LockDataService
         if (savedInstanceState == null && AUTO_ABRIR) abrir()   // lanzar la app = abrir la puerta
         setContent {
 
