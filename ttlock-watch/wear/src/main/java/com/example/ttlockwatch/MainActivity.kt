@@ -42,6 +42,9 @@ enum class Estado(val titulo: String, val color: Long) {
 /** true: al lanzar la app (botón físico, esfera) abre directamente, sin tocar la pantalla. */
 private const val AUTO_ABRIR = true
 
+/** Por debajo de este porcentaje el reloj avisa de batería baja. */
+private const val BATERIA_BAJA = 20
+
 class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListener {
     private var estado by mutableStateOf(Estado.REPOSO)
     private var detalle by mutableStateOf("")
@@ -73,7 +76,16 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
             errorDirecto = ""
             if (DirectLock.hasLockData(this@MainActivity)) {
                 val err = DirectLock.unlock(this@MainActivity)
-                if (err == null) { estado = Estado.ABIERTO; detalle = "directo"; vibrar(150); return@launch }
+                if (err == null) {
+                    estado = Estado.ABIERTO; detalle = "directo"; vibrar(150)
+                    // Con la puerta ya abierta, consultar la batería de la cerradura (solo en la app).
+                    val bateria = DirectLock.battery(this@MainActivity)
+                    if (bateria != null && estado == Estado.ABIERTO) {
+                        if (bateria < BATERIA_BAJA) { detalle = "⚠ batería baja: $bateria%"; vibrar(500) }
+                        else detalle = "directo · batería $bateria%"
+                    }
+                    return@launch
+                }
                 if (err == DirectLock.TIMEOUT) {
                     // La orden se envió pero la cerradura no confirmó: no reintentar (evita órdenes duplicadas).
                     estado = Estado.SIN_CONFIRMAR; detalle = "sin confirmación"; vibrar(250); return@launch
@@ -132,7 +144,8 @@ class MainActivity : ComponentActivity(), MessageClient.OnMessageReceivedListene
             LaunchedEffect(estado) {
                 when (estado) {
                     Estado.ESPERANDO -> { delay(25_000); if (estado == Estado.ESPERANDO) { estado = Estado.ERROR; detalle = "Sin respuesta" } }
-                    Estado.ABIERTO, Estado.ERROR, Estado.SIN_CONFIRMAR -> { delay(3_000); estado = Estado.REPOSO; detalle = "" }
+                    Estado.ABIERTO -> { delay(5_000); estado = Estado.REPOSO; detalle = "" }   // más tiempo para ver la batería
+                    Estado.ERROR, Estado.SIN_CONFIRMAR -> { delay(3_000); estado = Estado.REPOSO; detalle = "" }
                     else -> {}
                 }
             }

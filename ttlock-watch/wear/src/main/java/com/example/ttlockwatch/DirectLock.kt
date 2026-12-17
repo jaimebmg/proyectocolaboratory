@@ -5,6 +5,7 @@ import android.util.Log
 import android.os.SystemClock
 import com.ttlock.bl.sdk.api.TTLockClient
 import com.ttlock.bl.sdk.callback.ControlLockCallback
+import com.ttlock.bl.sdk.callback.GetBatteryLevelCallback
 import com.ttlock.bl.sdk.constant.ControlAction
 import com.ttlock.bl.sdk.entity.ControlLockResult
 import com.ttlock.bl.sdk.entity.LockError
@@ -63,5 +64,31 @@ object DirectLock {
         } catch (e: Throwable) {
             "excepción: ${e.javaClass.simpleName} ${e.message}"
         }
+    }
+
+    /** Lee el porcentaje de batería de la cerradura (null si no se pudo). Debe llamarse DESPUÉS de abrir. */
+    suspend fun battery(ctx: Context): Int? {
+        val data = lockData(ctx)
+        if (data.isEmpty()) return null
+        return try {
+            mutex.withLock {
+                val r = withTimeoutOrNull(6_000) {
+                    suspendCancellableCoroutine<Int> { cont ->
+                        TTLockClient.getDefault().getBatteryLevel(data, object : GetBatteryLevelCallback {
+                            override fun onGetBatteryLevelSuccess(electricQuantity: Int) {
+                                Log.d(TAG, "Batería de la cerradura: $electricQuantity%")
+                                if (cont.isActive) cont.resume(electricQuantity)
+                            }
+                            override fun onFail(error: LockError) {
+                                Log.d(TAG, "Batería: onFail ${error.description}")
+                                if (cont.isActive) cont.resume(-1)
+                            }
+                        })
+                    }
+                }
+                if (r == null) { Log.d(TAG, "Batería: sin respuesta; reiniciando SDK"); reset() }
+                r?.takeIf { it >= 0 }
+            }
+        } catch (e: Throwable) { null }
     }
 }
